@@ -16,6 +16,7 @@ D="$(dirname "$0")"
 echo "$*" >> "$D/log"
 [ "$1" = devices ] && { echo "List of devices attached"; [ -f "$D/unplugged" ] || echo "emulator-5554 device model:sdk_gphone64"; exit 0; }
 [ -f "$D/unplugged" ] && { echo "error: device not found" >&2; exit 1; }
+[ -f "$D/slow" ] && sleep 0.15
 shift 2
 case "$1 $2" in
   "shell echo \"dark="*) echo "dark=Night mode: $(cat "$D/c-dark" 2>/dev/null || echo no)"; echo "font=$(cat "$D/c-font" 2>/dev/null || echo null)"; echo "airplane=disabled";;
@@ -148,6 +149,43 @@ async fn a_phone_that_refuses_changes_owes_nothing() {
     assert!(!hub.view().conditions_changed.contains(serial));
     hub.shut_down().await;
     assert_eq!(hub.owes(), Vec::<String>::new());
+}
+
+/// The list of devices is not kept up to date after the first try, so it is asked for again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_comes_back_is_put_back() {
+    let (dir, adb) = setup();
+    let hub = Hub::new(engine(dir.path()), dir.path().into(), adb, || {});
+    until("device", || link(&hub).is_some()).await;
+    hub.start_android("emulator-5554");
+    until("on", || link(&hub) == Some(Link::On)).await;
+    std::fs::write(dir.path().join("unplugged"), "").unwrap();
+    until("gone", || link(&hub) == Some(Link::Waiting)).await;
+    hub.shut_down().await;
+    assert_eq!(hub.owes().len(), 1);
+    std::fs::remove_file(dir.path().join("unplugged")).unwrap();
+    hub.shut_down_again();
+    hub.shut_down().await;
+    assert!(hub.owes().is_empty());
+}
+
+/// Two quick clicks: the second must not be taken for what the phone had before.
+#[tokio::test(flavor = "multi_thread")]
+async fn quick_changes_do_not_lose_the_original() {
+    let (dir, adb) = setup();
+    let read = |n: &str| std::fs::read_to_string(dir.path().join(n)).unwrap_or_default().trim().to_owned();
+    std::fs::write(dir.path().join("c-dark"), "no\n").unwrap();
+    let hub = Hub::new(engine(dir.path()), dir.path().into(), adb, || {});
+    until("device", || link(&hub).is_some()).await;
+    std::fs::write(dir.path().join("slow"), "").unwrap();
+    hub.set_conditions("emulator-5554", &[("font", "1.3")]);
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    hub.set_conditions("emulator-5554", &[("dark", "yes")]);
+    until("both", || read("c-dark") == "yes" && read("c-font") == "1.3").await;
+    std::fs::remove_file(dir.path().join("slow")).unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    hub.shut_down().await;
+    assert_eq!((read("c-dark").as_str(), read("c-font").as_str()), ("no", "1.0"));
 }
 
 /// A phone that is away keeps what it owes until it is back.

@@ -108,7 +108,7 @@ impl App {
             close
         });
         // A click inside may already have opened another dialog.
-        if (modal.inner || modal.should_close()) && self.dialog == Some(dialog) {
+        if (modal.inner || modal.should_close()) && self.dialog == Some(dialog) && !self.about.is_removing() {
             self.dialog = None;
         }
     }

@@ -619,6 +619,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.about.is_removing() {
+            return;
+        }
         use egui::{Key, KeyboardShortcut as S, Modifiers as M};
         let pressed = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&S::new(m, k)));
         if pressed(M::COMMAND, Key::E) {
@@ -852,11 +855,17 @@ impl eframe::App for App {
         self.show(ui);
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.about.wait(&self.rt);
         if self.about.is_removed() {
-            // The window may have been written to its file once more.
-            crate::uninstall::clear(&self.dir);
+            // The window is written to its file once more at about this moment.
+            for _ in 0..5 {
+                crate::uninstall::clear(&self.dir);
+                std::thread::sleep(Duration::from_millis(100));
+            }
             return;
         }
+        // After a removal that did not go through, this tries once more.
+        self.hub.shut_down_again();
         self.shut_down();
     }
 }

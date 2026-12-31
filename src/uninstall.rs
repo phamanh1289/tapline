@@ -34,10 +34,9 @@ pub async fn run(dir: &Path, app: Option<&Path>) -> Vec<PathBuf> {
     }
     if let Some(app) = app.filter(|a| a.file_name().is_some_and(|n| n == "Tapline.app")) {
         let _ = std::fs::remove_dir_all(app);
-        if app.exists() {
-            left.push(app.to_owned());
-        }
     }
+    // Also when it has another name or runs from a place that is not ours to change.
+    left.extend(crate::update::running_app().filter(|a| a.exists()));
     left
 }
 
@@ -46,7 +45,7 @@ pub async fn run(dir: &Path, app: Option<&Path>) -> Vec<PathBuf> {
 async fn end_own_adb(dir: &Path) {
     let ours = dir.join("platform-tools").join("adb");
     let Ok(pid) = cmd::run(Path::new("/usr/sbin/lsof"), &["-t", "-nP", "-iTCP:5037", "-sTCP:LISTEN"]).await else { return };
-    let Ok(program) = cmd::run(Path::new("/bin/ps"), &["-o", "comm=", "-p", pid.trim()]).await else { return };
+    let Ok(program) = cmd::run(Path::new("/bin/ps"), &["-ww", "-o", "comm=", "-p", pid.trim()]).await else { return };
     if Path::new(program.trim()) == ours {
         let _ = cmd::run(&ours, &["kill-server"]).await;
     }

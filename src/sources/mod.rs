@@ -164,6 +164,8 @@ struct Inner {
     dir: PathBuf,
     state: Mutex<State>,
     closing: AtomicBool,
+    /// Test settings change one after the other, so that none is mistaken for an original value.
+    conditions: tokio::sync::Mutex<()>,
     changed: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -201,6 +203,7 @@ impl Hub {
             }),
             dir,
             closing: AtomicBool::new(false),
+            conditions: Default::default(),
             changed: Box::new(changed),
         }));
         let h = hub.clone();
@@ -721,6 +724,7 @@ impl Hub {
     pub fn set_conditions(&self, serial: &str, values: &[(&'static str, &'static str)]) {
         let (hub, values) = (self.clone(), values.to_vec());
         self.device_job(serial, |adb, s| async move {
+            let _one = hub.0.conditions.lock().await;
             let before = android::conditions(&adb, &s).await?;
             {
                 let mut st = hub.0.state.lock();
@@ -766,6 +770,7 @@ impl Hub {
     }
 
     async fn restore_conditions(&self, adb: &Path, serial: &str) -> Result<(), String> {
+        let _one = self.0.conditions.lock().await;
         let Some(old) = self.0.state.lock().pending.conditions.get(serial).cloned() else { return Ok(()) };
         let now = android::conditions(adb, serial).await.unwrap_or_default();
         for (k, v) in old.iter().filter(|(k, v)| now.get(*k) != Some(*v)) {
@@ -1431,13 +1436,10 @@ impl Hub {
             return;
         }
         let changed: Vec<String> = self.0.state.lock().pending.conditions.keys().cloned().collect();
-        let (serials, pids, proxied) = {
+        let (mut serials, seen, pids, proxied) = {
             let s = self.0.state.lock();
-            let serials: Vec<String> = s.view.devices.iter()
-                .filter(|d| s.pending.android.contains_key(&d.serial) && d.status == "device")
-                .map(|d| d.serial.clone())
-                .collect();
-            (serials, s.browser_pids.values().copied().collect::<Vec<_>>(), !s.pending.system_proxy.is_empty())
+            let seen: Vec<String> = s.view.devices.iter().filter(|d| d.status == "device").map(|d| d.serial.clone()).collect();
+            (s.pending.android.keys().cloned().collect::<Vec<_>>(), seen, s.browser_pids.values().copied().collect::<Vec<_>>(), !s.pending.system_proxy.is_empty())
         };
         let work = async {
             if proxied {
@@ -1451,6 +1453,14 @@ impl Hub {
             for pid in pids {
                 terminate(pid).await;
             }
+            // Asked again, because the list on screen is not kept up to date any more after a first try.
+            let here = match self.adb() {
+                Ok(adb) => cmd::run_for(&adb, &["devices", "-l"], Duration::from_secs(3)).await.map_or(seen, |out| {
+                    android::parse_devices(&out).into_iter().filter(|d| d.status == "device").map(|d| d.serial).collect()
+                }),
+                Err(_) => vec![],
+            };
+            serials.retain(|s| here.contains(s));
             let jobs = serials.iter().map(|s| self.disable_android(s));
             futures_util::future::join_all(jobs).await;
         };

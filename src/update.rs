@@ -57,13 +57,18 @@ pub async fn check() -> Result<Option<Release>, String> {
     Ok((parts(&r.version) > parts(VERSION)).then_some(r))
 }
 
-/// The application this program runs from, if Tapline may replace it.
-pub fn installed_app() -> Option<PathBuf> {
+/// The application this program runs from.
+pub fn running_app() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
-    let app = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"))?;
+    exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_owned)
+}
+
+/// The same, if Tapline may replace it.
+pub fn installed_app() -> Option<PathBuf> {
+    let app = running_app()?;
     // A build folder is updated from its source, and macOS runs quarantined apps from a read-only copy.
     let elsewhere = app.components().any(|c| ["AppTranslocation", "dist", "target"].iter().any(|n| c.as_os_str() == *n));
-    (!elsewhere).then(|| app.to_owned())
+    (!elsewhere).then_some(app)
 }
 
 /// Downloads the release and puts it in place of `app`. It runs from the next start on.

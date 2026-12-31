@@ -48,6 +48,23 @@ enum Removing {
 }
 
 impl About {
+    /// From here on Tapline is only good for quitting, so its window stays in front.
+    pub(super) fn is_removing(&self) -> bool {
+        matches!(*self.removing.lock(), Removing::Working | Removing::Owes(_) | Removing::Done(_))
+    }
+
+    /// Lets a removal that is under way come to its end.
+    pub(super) fn wait(&self, rt: &tokio::runtime::Runtime) {
+        rt.block_on(async {
+            for _ in 0..200 {
+                if !matches!(*self.removing.lock(), Removing::Working) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+    }
+
     pub(super) fn is_removed(&self) -> bool {
         matches!(*self.removing.lock(), Removing::Done(_))
     }
@@ -158,7 +175,8 @@ impl App {
                     egui::ScrollArea::vertical().max_height(110.0).auto_shrink([false, true]).show(ui, |ui| ui.add(egui::Label::new(r.notes()).wrap()));
                 }
                 ui.add_space(4.0);
-                if primary_button(ui, tl("Get the update")).clicked() {
+                let free = !self.about.is_removing();
+                if ui.add_enabled_ui(free, |ui| primary_button(ui, tl("Get the update"))).inner.clicked() {
                     self.get_update(r);
                 }
             }
@@ -225,7 +243,8 @@ impl App {
             Removing::Ask => {
                 text(ui, tl("This deletes the app, its settings, rules, collections, browser windows and certificate. Phones and the system proxy get their own settings back first. A certificate that you installed on a phone stays until you remove it there.").into());
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new(tl("Delete everything")).color(p.error)).clicked() {
+                    let idle = !matches!(*self.about.step.lock(), Step::Getting(..));
+                    if ui.add_enabled(idle, egui::Button::new(RichText::new(tl("Delete everything")).color(p.error))).clicked() {
                         self.remove(false);
                     }
                     if ui.button(tl("Keep")).clicked() {
