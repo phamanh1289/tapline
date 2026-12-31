@@ -40,7 +40,9 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: bash scripts/bundle-macos.sh --universal --zip
       - run: lipo -archs dist/Tapline.app/Contents/MacOS/tapline | grep x86_64 | grep arm64
-      - run: python3 scripts/release-list.py "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
+      - env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: python3 scripts/release-list.py "$TAG"
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -85,7 +87,7 @@ jobs:
           path: try/
   publish:
     needs: [test, mac, windows, try]
-    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.test.result == 'success' && needs.mac.result == 'success' && needs.try.result == 'success' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.test.result == 'success' && needs.mac.result == 'success' && needs.try.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

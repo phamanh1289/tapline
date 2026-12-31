@@ -20,7 +20,7 @@ shift 2
 case "$1 $2" in
   "shell echo \"dark="*) echo "dark=Night mode: $(cat "$D/c-dark" 2>/dev/null || echo no)"; echo "font=$(cat "$D/c-font" 2>/dev/null || echo null)"; echo "airplane=disabled";;
   "shell cmd uimode night "*) echo "${2##* }" > "$D/c-dark";;
-  "shell settings put system font_scale "*) echo "${2##* }" > "$D/c-font";;
+  "shell settings put system font_scale "*) [ -f "$D/denied" ] && { echo "java.lang.SecurityException" >&2; exit 255; }; echo "${2##* }" > "$D/c-font";;
   "shell dumpsys activity"*) echo "topResumedActivity=ActivityRecord{1 u0 vn.example.app/.Main t1}";;
   "shell am kill"*) touch "$D/killed";;
   "shell pidof"*) [ -f "$D/killed" ] || echo 4321;;
@@ -131,6 +131,41 @@ async fn explains_blocked_settings_and_installs_certificates() {
     hub.install_cert_android("emulator-5554");
     until("system", || cert(&hub) == CertState::System).await;
     assert!(*notices.lock() > 0);
+}
+
+/// Otherwise Tapline could never be removed from a computer that once saw such a phone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_refuses_changes_owes_nothing() {
+    let (dir, adb) = setup();
+    let hub = Hub::new(engine(dir.path()), dir.path().into(), adb, || {});
+    until("device", || link(&hub).is_some()).await;
+    std::fs::write(dir.path().join("denied"), "").unwrap();
+    let serial = "emulator-5554";
+    hub.start_android(serial);
+    until("error", || matches!(link(&hub), Some(Link::Error(_)))).await;
+    hub.set_conditions(serial, &[("font", "1.3")]);
+    until("tried", || hub.view().conditions.contains_key(serial)).await;
+    assert!(!hub.view().conditions_changed.contains(serial));
+    hub.shut_down().await;
+    assert_eq!(hub.owes(), Vec::<String>::new());
+}
+
+/// A phone that is away keeps what it owes until it is back.
+#[tokio::test(flavor = "multi_thread")]
+async fn tells_what_could_not_be_put_back() {
+    let (dir, adb) = setup();
+    let hub = Hub::new(engine(dir.path()), dir.path().into(), adb, || {});
+    until("device", || link(&hub).is_some()).await;
+    let serial = "emulator-5554";
+    hub.set_conditions(serial, &[("font", "1.3")]);
+    until("changed", || hub.view().conditions.get(serial).is_some_and(|c| c.get("font").map(String::as_str) == Some("1.3"))).await;
+    std::fs::write(dir.path().join("denied"), "").unwrap();
+    hub.shut_down().await;
+    assert_eq!(hub.owes().len(), 1);
+    std::fs::remove_file(dir.path().join("denied")).unwrap();
+    hub.shut_down_again();
+    hub.shut_down().await;
+    assert!(hub.owes().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

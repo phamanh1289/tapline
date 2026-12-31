@@ -2550,6 +2550,7 @@ cpufeatures 0.2.17 (MIT OR Apache-2.0)
 crypto-common 0.1.7 (MIT OR Apache-2.0)
 digest 0.10.7 (MIT OR Apache-2.0)
 md-5 0.10.6 (MIT OR Apache-2.0)
+sha1 0.10.7 (MIT OR Apache-2.0)
 sha2 0.10.9 (MIT OR Apache-2.0)
 
 Apache License
@@ -7850,6 +7851,7 @@ DEALINGS IN THE SOFTWARE.
 
 ==========================================================================================
 md-5 0.10.6 (MIT OR Apache-2.0)
+sha1 0.10.7 (MIT OR Apache-2.0)
 sha2 0.10.9 (MIT OR Apache-2.0)
 
 Copyright (c) 2006-2009 Graydon Hoare

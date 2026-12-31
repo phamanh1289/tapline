@@ -42,5 +42,6 @@ cp "$LOG" try/
 cat "$LOG"
 echo "== all good"
 
-echo "== who signed adb"
-curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-darwin.zip -o tools.zip && ditto -x -k tools.zip tools && codesign -dv --verbose=2 tools/platform-tools/adb 2>&1 | tee try/adb.txt
+# Only to know it. Nothing depends on Google's server here.
+{ curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-darwin.zip -o tools.zip && ditto -x -k tools.zip tools &&
+  codesign -dv --verbose=2 tools/platform-tools/adb 2>&1 | tee try/adb.txt; } || true

@@ -1,7 +1,7 @@
 //! Takes everything Tapline made off this computer.
 
-use crate::sources::mac;
-use std::path::Path;
+use crate::sources::{cmd, mac};
+use std::path::{Path, PathBuf};
 
 /// What Tapline keeps in its folder. Nothing else in there is touched.
 const OURS: [&str; 19] = [
@@ -11,44 +11,56 @@ const OURS: [&str; 19] = [
     "platform-tools.new", "settings.tmp", "api.tmp", "pending.tmp", "phones.tmp", "mcp-token.tmp",
 ];
 
-/// Called last, after devices and the system proxy were put back.
-pub async fn run(dir: &Path, app: Option<&Path>) {
+/// Called after devices, browsers and the system proxy were put back. Returns what is still there.
+pub async fn run(dir: &Path, app: Option<&Path>) -> Vec<PathBuf> {
     let cert = dir.join("tapline-ca.pem");
     if cfg!(target_os = "macos") {
         if mac::trusts_cert(&cert).await {
             let _ = mac::untrust_cert(&cert).await;
         }
         mac::forget_cert(&cert).await;
-    }
-    // Only the copy of adb that is about to be deleted. Android Studio uses its own.
-    let adb = dir.join("platform-tools").join(if cfg!(windows) { "adb.exe" } else { "adb" });
-    if adb.is_file() {
-        let _ = crate::sources::cmd::run(&adb, &["kill-server"]).await;
+        end_own_adb(dir).await;
     }
     for _ in 0..10 {
-        if clear(dir) {
+        if clear(dir).is_empty() {
             break;
         }
         // A browser that was just closed may still be writing.
         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     }
+    let mut left = clear(dir);
     if let Some(folder) = app.and_then(Path::parent) {
         crate::update::clean(folder);
     }
     if let Some(app) = app.filter(|a| a.file_name().is_some_and(|n| n == "Tapline.app")) {
         let _ = std::fs::remove_dir_all(app);
+        if app.exists() {
+            left.push(app.to_owned());
+        }
+    }
+    left
+}
+
+/// Ends the adb server if it runs from the copy that is about to be deleted. Another one,
+/// such as that of Android Studio, is left alone.
+async fn end_own_adb(dir: &Path) {
+    let ours = dir.join("platform-tools").join("adb");
+    let Ok(pid) = cmd::run(Path::new("/usr/sbin/lsof"), &["-t", "-nP", "-iTCP:5037", "-sTCP:LISTEN"]).await else { return };
+    let Ok(program) = cmd::run(Path::new("/bin/ps"), &["-o", "comm=", "-p", pid.trim()]).await else { return };
+    if Path::new(program.trim()) == ours {
+        let _ = cmd::run(&ours, &["kill-server"]).await;
     }
 }
 
-/// Whether all of it is gone.
-fn clear(dir: &Path) -> bool {
+/// Deletes what is ours and returns what could not be deleted.
+pub fn clear(dir: &Path) -> Vec<PathBuf> {
     for name in OURS {
         let path = dir.join(name);
         let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
     }
     // Only goes away when it is empty.
     let _ = std::fs::remove_dir(dir);
-    OURS.iter().all(|name| !dir.join(name).exists())
+    OURS.iter().map(|name| dir.join(name)).filter(|p| p.exists()).collect()
 }
 
 #[cfg(test)]
@@ -62,10 +74,10 @@ mod tests {
         std::fs::create_dir_all(dir.join("browsers/chrome")).unwrap();
         std::fs::write(dir.join("settings.json"), "{}").unwrap();
         std::fs::write(dir.join("notes.txt"), "mine").unwrap();
-        assert!(clear(&dir));
+        assert!(clear(&dir).is_empty());
         assert_eq!(std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect::<Vec<_>>(), ["notes.txt"]);
         std::fs::remove_file(dir.join("notes.txt")).unwrap();
-        assert!(clear(&dir));
+        assert!(clear(&dir).is_empty());
         assert!(!dir.exists());
     }
 }

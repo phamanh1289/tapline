@@ -9,6 +9,7 @@ use crate::update::{self, Release};
 use egui::{RichText, Sense, Ui, vec2};
 use egui_phosphor::regular as icon;
 use parking_lot::Mutex;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,8 +30,27 @@ enum Step {
 pub struct About {
     step: Arc<Mutex<Step>>,
     checked: Option<Instant>,
-    /// The question before everything is removed is open.
-    removing: bool,
+    removing: Arc<Mutex<Removing>>,
+}
+
+/// Removing Tapline, while its window stays open to tell how it went.
+#[derive(Clone, Default)]
+enum Removing {
+    #[default]
+    No,
+    /// The question before it is open.
+    Ask,
+    Working,
+    /// These still have settings from Tapline.
+    Owes(Vec<String>),
+    /// Everything is gone, except for these files.
+    Done(Vec<PathBuf>),
+}
+
+impl About {
+    pub(super) fn is_removed(&self) -> bool {
+        matches!(*self.removing.lock(), Removing::Done(_))
+    }
 }
 
 const EVERY: Duration = Duration::from_secs(6 * 3600);
@@ -188,28 +208,81 @@ impl App {
         });
 
         section(ui, tl("Remove Tapline"));
-        if !self.about.removing {
-            if ui.button(tl("Remove Tapline from this computer")).clicked() {
-                self.about.removing = true;
+        self.remove_ui(ui);
+    }
+
+    fn remove_ui(&mut self, ui: &mut Ui) {
+        let p = palette(ui);
+        let text = |ui: &mut Ui, t: String| ui.add(egui::Label::new(t).wrap());
+        let now = self.about.removing.lock().clone();
+        match now {
+            Removing::No => {
+                let idle = !matches!(*self.about.step.lock(), Step::Getting(..));
+                if ui.add_enabled(idle, egui::Button::new(tl("Remove Tapline from this computer"))).clicked() {
+                    *self.about.removing.lock() = Removing::Ask;
+                }
             }
-            return;
+            Removing::Ask => {
+                text(ui, tl("This deletes the app, its settings, rules, collections, browser windows and certificate. Phones and the system proxy get their own settings back first. A certificate that you installed on a phone stays until you remove it there.").into());
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new(tl("Delete everything")).color(p.error)).clicked() {
+                        self.remove(false);
+                    }
+                    if ui.button(tl("Keep")).clicked() {
+                        *self.about.removing.lock() = Removing::No;
+                    }
+                });
+            }
+            Removing::Working => {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new().size(15.0).color(p.accent));
+                    ui.label(tl("Putting settings back and deleting"));
+                });
+            }
+            Removing::Owes(names) => {
+                ui.add(egui::Label::new(RichText::new(tr!("Nothing was deleted yet. These still have settings from Tapline: {}. Connect the phone and try again.", names.join(", "))).color(p.warn)).wrap());
+                ui.horizontal(|ui| {
+                    if ui.button(tl("Try again")).clicked() {
+                        self.hub.shut_down_again();
+                        self.remove(false);
+                    }
+                    if ui.button(RichText::new(tl("Delete anyway")).color(p.error)).clicked() {
+                        self.remove(true);
+                    }
+                    if ui.button(tl("Quit without deleting")).clicked() {
+                        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+            }
+            Removing::Done(left) => {
+                if left.is_empty() {
+                    text(ui, tl("Tapline is removed.").into());
+                } else {
+                    let names: Vec<String> = left.iter().map(|p| p.display().to_string()).collect();
+                    text(ui, tr!("Almost everything is removed. Delete these yourself:\n{}", names.join("\n")));
+                }
+                if primary_button(ui, tl("Quit")).clicked() {
+                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
         }
-        ui.add(egui::Label::new(tl("This deletes the app, its settings, rules, collections, browser windows and certificate. Phones and the system proxy get their own settings back first. A certificate that you installed on a phone stays until you remove it there.")).wrap());
-        let away = self.hub.out_of_reach();
-        if !away.is_empty() {
-            ui.add(egui::Label::new(RichText::new(tr!("Connect {} first. Otherwise it keeps the settings that Tapline changed.", away.join(", "))).color(p.warn)).wrap());
-        }
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let label = if away.is_empty() { tl("Delete everything and quit") } else { tl("Delete anyway and quit") };
-            if ui.button(RichText::new(label).color(p.error)).clicked() {
-                self.remove_all = true;
-                self.remove_anyway = !away.is_empty();
-                self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-            if ui.button(tl("Keep")).clicked() {
-                self.about.removing = false;
-            }
+    }
+
+    /// Puts everything back and then deletes. Without `anyway` it stops when something could not be put back.
+    fn remove(&mut self, anyway: bool) {
+        *self.about.removing.lock() = Removing::Working;
+        let (hub, dir, removing, ctx) = (self.hub.clone(), self.dir.clone(), self.about.removing.clone(), self.ctx.clone());
+        self.rt.spawn(async move {
+            hub.shut_down().await;
+            let owes = hub.owes();
+            let next = if owes.is_empty() || anyway {
+                hub.browsers_ended().await;
+                Removing::Done(crate::uninstall::run(&dir, update::installed_app().as_deref()).await)
+            } else {
+                Removing::Owes(owes)
+            };
+            *removing.lock() = next;
+            ctx.request_repaint();
         });
     }
 

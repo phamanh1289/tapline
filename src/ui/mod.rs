@@ -158,9 +158,6 @@ pub struct App {
     help: help::Help,
     about: about::About,
     ctx: egui::Context,
-    /// Everything is deleted on the way out.
-    remove_all: bool,
-    remove_anyway: bool,
     toasts: Vec<Toast>,
     focus_filter: bool,
 }
@@ -275,8 +272,6 @@ impl App {
             help: Default::default(),
             about: Default::default(),
             ctx: ctx.clone(),
-            remove_all: false,
-            remove_anyway: false,
             toasts: vec![],
             focus_filter: false,
             settings,
@@ -857,16 +852,12 @@ impl eframe::App for App {
         self.show(ui);
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        self.shut_down();
-        if self.remove_all && self.remove_anyway || self.remove_all && self.hub.owes().is_empty() {
-            self.rt.block_on(async {
-                self.hub.browsers_ended().await;
-                crate::uninstall::run(&self.dir, crate::update::installed_app().as_deref()).await;
-            });
-        } else if self.remove_all {
-            // The next start puts it back from the file that is kept.
-            log::warn!("not removed, because some settings could not be put back");
+        if self.about.is_removed() {
+            // The window may have been written to its file once more.
+            crate::uninstall::clear(&self.dir);
+            return;
         }
+        self.shut_down();
     }
 }
 
