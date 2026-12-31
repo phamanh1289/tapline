@@ -1,7 +1,32 @@
 {
-  "version": "0.9.0",
-  "notes": {
-    "en": "The first version for the team. Press F1 in Tapline for the guide.",
-    "vi": "Phiên bản đầu tiên cho cả team. Nhấn F1 trong Tapline để mở hướng dẫn."
-  }
+  "versions": [
+    {
+      "version": "0.9.1",
+      "date": "2026-12-31",
+      "en": [
+        "New Updates window: your version, the newest one and what changed",
+        "Update and restart with one click",
+        "After an update, Tapline shows what is new"
+      ],
+      "vi": [
+        "Cửa sổ Cập nhật mới: phiên bản đang dùng, phiên bản mới nhất và những thay đổi",
+        "Cập nhật và khởi động lại chỉ bằng một lần bấm",
+        "Sau khi cập nhật, Tapline cho biết có gì mới"
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-31",
+      "en": [
+        "The first version for the team",
+        "Reads requests of Android, web pages, iPhone and iOS Simulator",
+        "Rules, test sessions, API client, and a guide in English and Vietnamese (F1)"
+      ],
+      "vi": [
+        "Phiên bản đầu tiên cho cả team",
+        "Đọc request của Android, trang web, iPhone và iOS Simulator",
+        "Quy tắc, phiên test, API client, và hướng dẫn bằng tiếng Anh và tiếng Việt (F1)"
+      ]
+    }
+  ]
 }

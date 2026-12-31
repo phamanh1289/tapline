@@ -118,6 +118,7 @@ fn action(id: &str) -> Option<Command> {
         "versions" => Command::Open(Dialog::Captures),
         "api" => Command::NewRequest,
         "collection" => Command::FromTraffic,
+        "update" => Command::Update,
         "about" => Command::Open(Dialog::About),
         "settings" => Command::Open(Dialog::Settings),
         _ => return None,

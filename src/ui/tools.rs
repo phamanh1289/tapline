@@ -496,6 +496,7 @@ pub(super) enum Command {
     Capture,
     NoCache,
     Theme,
+    Update,
     Language(Lang),
     Export,
     ResetFilter,
@@ -573,7 +574,8 @@ impl App {
             if self.settings.language == Lang::En { ("Tiếng Việt (Vietnamese)".into(), Command::Language(Lang::Vi)) } else { ("English (Tiếng Anh)".into(), Command::Language(Lang::En)) },
             (tl("Settings").into(), Command::Open(Dialog::Settings)),
             (tl("User guide").into(), Command::Open(Dialog::Help)),
-            (tl("About Tapline: version, updates, log").into(), Command::Open(Dialog::About)),
+            (tl("Updates and what is new").into(), Command::Update),
+            (tl("About Tapline: log, remove").into(), Command::Open(Dialog::About)),
             (tl("Setup guide").into(), Command::Open(Dialog::Setup(Guide::Android))),
         ]);
         out
@@ -659,6 +661,7 @@ impl App {
                 self.settings.no_cache = !self.settings.no_cache;
                 self.apply_settings();
             }
+            Command::Update => self.open_update(),
             Command::Theme => self.toggle_theme(ctx),
             Command::Language(l) => {
                 self.settings.language = l;

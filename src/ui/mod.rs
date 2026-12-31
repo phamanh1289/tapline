@@ -15,6 +15,7 @@ mod testing;
 pub mod theme;
 mod timeline;
 mod tools;
+mod updates;
 mod widgets;
 
 use crate::i18n::{tl, tr};
@@ -157,6 +158,7 @@ pub struct App {
     mcp_token: String,
     help: help::Help,
     about: about::About,
+    updates: updates::Updates,
     ctx: egui::Context,
     toasts: Vec<Toast>,
     focus_filter: bool,
@@ -164,6 +166,7 @@ pub struct App {
 
 impl App {
     pub fn new(ctx: &egui::Context, dir: PathBuf) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let was_here = dir.join("settings.json").exists();
         let settings = Settings::load(&dir);
         crate::i18n::set(settings.language);
         theme::install(ctx, settings.theme);
@@ -271,6 +274,7 @@ impl App {
             mcp_token,
             help: Default::default(),
             about: Default::default(),
+            updates: Default::default(),
             ctx: ctx.clone(),
             toasts: vec![],
             focus_filter: false,
@@ -281,6 +285,7 @@ impl App {
         }
         // A test someone forgot about would look like a broken app the next day.
         app.settings.rules.retain(|r| !r.name.starts_with(crate::api::variants::PREFIX));
+        app.welcome_update(was_here);
         app.apply_settings();
         Ok(app)
     }

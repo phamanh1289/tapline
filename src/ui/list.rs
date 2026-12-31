@@ -337,6 +337,9 @@ impl App {
             if ui.button(tl("Settings (Cmd+,)")).clicked() {
                 self.dialog = Some(Dialog::Settings);
             }
+            if ui.button(tl("Updates")).clicked() {
+                self.open_update();
+            }
             if ui.button(tl("About Tapline")).clicked() {
                 self.dialog = Some(Dialog::About);
             }

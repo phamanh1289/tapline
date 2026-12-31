@@ -1,35 +1,19 @@
-//! Version, updates, the log, and removing Tapline.
+//! Version, the log, sharing rules, and removing Tapline.
 
 use super::App;
 use super::theme::{palette, semibold};
 use super::widgets::*;
 use crate::i18n::{tl, tr};
-use crate::net::Progress;
-use crate::update::{self, Release};
+use crate::update;
 use egui::{RichText, Sense, Ui, vec2};
 use egui_phosphor::regular as icon;
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-#[derive(Clone, Default)]
-enum Step {
-    #[default]
-    Idle,
-    Checking,
-    Latest,
-    Available(Release),
-    Getting(Release, Arc<Progress>),
-    /// In place. A restart runs it.
-    Ready(Release),
-    Failed(String),
-}
+use std::time::Duration;
 
 #[derive(Default)]
 pub struct About {
-    step: Arc<Mutex<Step>>,
-    checked: Option<Instant>,
     removing: Arc<Mutex<Removing>>,
 }
 
@@ -71,76 +55,8 @@ impl About {
     }
 }
 
-const EVERY: Duration = Duration::from_secs(6 * 3600);
-
 impl App {
-    /// Looks for a new version now and then, without a word when that fails.
-    pub(super) fn update_work(&mut self) {
-        if self.settings.check_updates && self.about.checked.is_none() {
-            // Nothing else may cause a frame at that moment.
-            self.ctx.request_repaint_after(Duration::from_secs(1));
-        }
-        if self.settings.check_updates && self.opened.elapsed() > Duration::from_secs(3) && self.about.checked.is_none_or(|t| t.elapsed() > EVERY) {
-            self.check_update(true);
-        }
-    }
-
-    fn check_update(&mut self, quiet: bool) {
-        self.about.checked = Some(Instant::now());
-        if matches!(*self.about.step.lock(), Step::Checking | Step::Available(_) | Step::Getting(..) | Step::Ready(_)) {
-            return;
-        }
-        *self.about.step.lock() = Step::Checking;
-        let (step, ctx) = (self.about.step.clone(), self.ctx.clone());
-        self.rt.spawn(async move {
-            let new = match update::check().await {
-                Ok(Some(r)) => Step::Available(r),
-                Ok(None) => Step::Latest,
-                Err(e) => {
-                    log::info!("no answer about updates: {e}");
-                    if quiet { Step::Idle } else { Step::Failed(e) }
-                }
-            };
-            *step.lock() = new;
-            ctx.request_repaint();
-        });
-    }
-
-    fn get_update(&mut self, r: Release) {
-        // Where Tapline may not replace itself, the page of the release has the file.
-        let Some(app) = update::installed_app().filter(|_| cfg!(target_os = "macos")) else {
-            return self.ctx.open_url(egui::OpenUrl::new_tab(format!("{}/releases/latest", update::PAGE)));
-        };
-        let progress = Arc::new(Progress::default());
-        *self.about.step.lock() = Step::Getting(r.clone(), progress.clone());
-        let (step, ctx) = (self.about.step.clone(), self.ctx.clone());
-        self.rt.spawn(async move {
-            let out = update::install(&r, &app, &progress).await;
-            if let Err(e) = &out {
-                log::warn!("update to {} failed: {e}", r.version);
-            }
-            *step.lock() = out.map_or_else(Step::Failed, |()| Step::Ready(r));
-            ctx.request_repaint();
-        });
-    }
-
-    /// The version in the status bar, which turns into a button when there is a newer one.
-    pub(super) fn version_button(&mut self, ui: &mut Ui) {
-        let p = palette(ui);
-        let step = self.about.step.lock().clone();
-        let text = match &step {
-            Step::Available(r) => RichText::new(tr!("{}  Update to {}", icon::ARROW_CIRCLE_UP, r.version)).color(p.accent).font(semibold(12.0)),
-            Step::Getting(..) => RichText::new(tl("Getting the update")).color(p.accent),
-            Step::Ready(_) => RichText::new(tl("Restart to update")).color(p.accent).font(semibold(12.0)),
-            _ => RichText::new(update::VERSION).color(p.muted),
-        };
-        if ui.add(egui::Button::new(text).frame(false)).on_hover_text(tl("About Tapline")).clicked() {
-            self.dialog = Some(super::Dialog::About);
-        }
-    }
-
     pub(super) fn about_ui(&mut self, ui: &mut Ui) {
-        let p = palette(ui);
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
             brand_mark(ui, rect, 1.0);
@@ -151,66 +67,11 @@ impl App {
         });
         ui.add_space(8.0);
         section(ui, tl("Updates"));
-        let step = self.about.step.lock().clone();
-        match step {
-            Step::Idle | Step::Latest => {
-                ui.horizontal(|ui| {
-                    if matches!(step, Step::Latest) {
-                        ui.label(RichText::new(tr!("{}  This is the newest version", icon::CHECK)).color(p.green));
-                    }
-                    if ui.button(tl("Look for updates")).clicked() {
-                        *self.about.step.lock() = Step::Idle;
-                        self.check_update(false);
-                    }
-                });
+        ui.horizontal(|ui| {
+            if ui.button(tl("Updates and what is new")).clicked() {
+                self.open_update();
             }
-            Step::Checking => {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new().size(15.0).color(p.accent));
-                    ui.label(tl("Looking for updates"));
-                });
-            }
-            Step::Available(r) => {
-                ui.label(RichText::new(tr!("Version {} is ready to install", r.version)).font(semibold(14.0)));
-                if !r.notes().is_empty() {
-                    egui::ScrollArea::vertical().max_height(110.0).auto_shrink([false, true]).show(ui, |ui| ui.add(egui::Label::new(r.notes()).wrap()));
-                }
-                ui.add_space(4.0);
-                let free = !self.about.is_removing();
-                if ui.add_enabled_ui(free, |ui| primary_button(ui, tl("Get the update"))).inner.clicked() {
-                    self.get_update(r);
-                }
-            }
-            Step::Getting(r, progress) => {
-                ui.label(tr!("Getting version {}", r.version));
-                progress_bar(ui, progress.share());
-            }
-            Step::Ready(r) => {
-                ui.label(RichText::new(tr!("Version {} is installed", r.version)).font(semibold(14.0)));
-                muted(ui, tl("It runs after a restart, which clears the captured requests."));
-                if primary_button(ui, tl("Restart now")).clicked() {
-                    if let Some(app) = update::installed_app() {
-                        update::reopen_after_exit(&app);
-                    }
-                    self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            }
-            Step::Failed(e) => {
-                ui.add(egui::Label::new(RichText::new(e).color(p.error)).wrap());
-                ui.horizontal(|ui| {
-                    if ui.button(tl("Try again")).clicked() {
-                        *self.about.step.lock() = Step::Idle;
-                        self.check_update(false);
-                    }
-                    if ui.link(tl("Open the download page")).clicked() {
-                        self.ctx.open_url(egui::OpenUrl::new_tab(format!("{}/releases/latest", update::PAGE)));
-                    }
-                });
-            }
-        }
-        if check(ui, &mut self.settings.check_updates, tl("Look for updates by itself")).changed() {
-            self.apply_settings();
-        }
+        });
 
         section(ui, tl("Something does not work?"));
         muted(ui, tl("The log tells what Tapline did, such as connecting a phone. It has no requests, tokens or passwords."));
@@ -236,7 +97,7 @@ impl App {
         let now = self.about.removing.lock().clone();
         match now {
             Removing::No => {
-                let idle = !matches!(*self.about.step.lock(), Step::Getting(..));
+                let idle = !self.updates.is_installing();
                 if ui.add_enabled(idle, egui::Button::new(tl("Remove Tapline from this computer"))).clicked() {
                     *self.about.removing.lock() = Removing::Ask;
                 }
@@ -244,7 +105,7 @@ impl App {
             Removing::Ask => {
                 text(ui, tl("This deletes the app, its settings, rules, collections, browser windows and certificate. Phones and the system proxy get their own settings back first. A certificate that you installed on a phone stays until you remove it there.").into());
                 ui.horizontal(|ui| {
-                    let idle = !matches!(*self.about.step.lock(), Step::Getting(..));
+                    let idle = !self.updates.is_installing();
                     if ui.add_enabled(idle, egui::Button::new(RichText::new(tl("Delete everything")).color(p.error))).clicked() {
                         self.remove(false);
                     }
@@ -367,17 +228,4 @@ impl App {
             Err(e) => self.toast(true, e),
         }
     }
-}
-
-/// Fills from the left, or shows a spinner while the size is unknown.
-pub(super) fn progress_bar(ui: &mut Ui, share: Option<f32>) {
-    let p = palette(ui);
-    let Some(share) = share else {
-        ui.add(egui::Spinner::new().size(15.0).color(p.accent));
-        return;
-    };
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 6.0), Sense::hover());
-    ui.painter().rect_filled(rect, 3, p.hover);
-    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(rect.width() * share, rect.height())), 3, p.accent);
-    ui.ctx().request_repaint_after(Duration::from_millis(100));
 }

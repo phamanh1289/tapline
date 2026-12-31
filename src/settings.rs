@@ -20,6 +20,8 @@ pub struct Settings {
     pub theme: ThemeChoice,
     pub animations: bool,
     pub check_updates: bool,
+    /// The version that ran last, to tell what is new after an update.
+    pub last_version: String,
     pub port: u16,
     pub allow_lan: bool,
     pub excluded_hosts: Vec<String>,
@@ -90,6 +92,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             animations: true,
             check_updates: true,
+            last_version: String::new(),
             port: 9090,
             allow_lan: false,
             excluded_hosts: vec![],

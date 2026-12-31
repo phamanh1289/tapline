@@ -14,11 +14,43 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Release {
     pub version: String,
-    /// What changed, by language code.
-    #[serde(default)]
-    notes: HashMap<String, String>,
     #[serde(default)]
     files: HashMap<String, Download>,
+    /// Every version with what it changed, newest first.
+    #[serde(default)]
+    versions: Vec<Changes>,
+}
+
+/// What one version changed.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Changes {
+    pub version: String,
+    date: String,
+    en: Vec<String>,
+    vi: Vec<String>,
+}
+
+impl Changes {
+    pub fn lines(&self) -> &[String] {
+        if crate::i18n::lang() == crate::i18n::Lang::Vi { &self.vi } else { &self.en }
+    }
+    pub fn date(&self) -> String {
+        let parts: Vec<&str> = self.date.split('-').collect();
+        match (crate::i18n::lang(), parts.as_slice()) {
+            (crate::i18n::Lang::Vi, [y, m, d]) => format!("{d}/{m}/{y}"),
+            _ => self.date.clone(),
+        }
+    }
+}
+
+/// The changes of this version and the ones before it, which are built in.
+pub fn history() -> &'static [Changes] {
+    #[derive(Deserialize)]
+    struct File {
+        versions: Vec<Changes>,
+    }
+    static ALL: std::sync::OnceLock<Vec<Changes>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| serde_json::from_str::<File>(include_str!("../release.json")).map(|f| f.versions).unwrap_or_default())
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -28,8 +60,9 @@ struct Download {
 }
 
 impl Release {
-    pub fn notes(&self) -> &str {
-        self.notes.get(crate::i18n::code()).or_else(|| self.notes.get("en")).map_or("", String::as_str)
+    /// Everything that is new for someone who has `version`, newest first.
+    pub fn since(&self, version: &str) -> Vec<&Changes> {
+        self.versions.iter().filter(|c| parts(&c.version) > parts(version)).collect()
     }
 }
 
@@ -44,6 +77,10 @@ fn address(version: Option<&str>) -> String {
 
 fn parts(v: &str) -> Vec<u32> {
     v.trim_start_matches('v').split(['.', '-']).map_while(|p| p.parse().ok()).collect()
+}
+
+pub fn is_newer(version: &str, than: &str) -> bool {
+    parts(version) > parts(than)
 }
 
 /// The newest release, or `None` when this is it.
@@ -146,6 +183,14 @@ mod tests {
         assert_eq!(parts("1.2.0"), parts("v1.2.0"));
     }
 
+    #[test]
+    fn every_version_tells_what_changed_in_both_languages() {
+        let all = history();
+        assert_eq!(all[0].version, VERSION, "add what changed to release.json");
+        assert!(all.iter().all(|c| !c.en.is_empty() && c.en.len() == c.vi.len() && c.date.len() == 10));
+        assert!(all.windows(2).all(|w| parts(&w[0].version) > parts(&w[1].version)));
+    }
+
     /// Answers every request from a folder.
     async fn serve(dir: PathBuf) -> u16 {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -188,7 +233,7 @@ mod tests {
         let zipped = std::process::Command::new("zip").args(["-qr", "Tapline-macos.zip", "Tapline.app"]).current_dir(site.path()).status().unwrap();
         assert!(zipped.success());
         let sum: String = Sha256::digest(std::fs::read(site.path().join("Tapline-macos.zip")).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
-        let list = |sum: &str, v: &str| serde_json::json!({"version": v, "notes": {"en": "Faster"}, "files": {"macos": {"name": "Tapline-macos.zip", "sha256": sum}}}).to_string();
+        let list = |sum: &str, v: &str| serde_json::json!({"version": v, "versions": [{"version": v, "date": "2027-01-02", "en": ["Faster"], "vi": ["Nhanh hơn"]}, {"version": "0.0.1", "date": "2026-01-01", "en": ["Old"], "vi": ["Cũ"]}], "files": {"macos": {"name": "Tapline-macos.zip", "sha256": sum}}}).to_string();
         std::fs::write(site.path().join("latest.json"), list(&sum, "99.1.0")).unwrap();
         let port = serve(site.path().to_owned()).await;
         // SAFETY: no other test reads this variable.
@@ -198,7 +243,8 @@ mod tests {
         app(&here, "0.1.0");
         let version = || std::fs::read_to_string(here.join("Contents/MacOS/tapline")).unwrap().lines().last().unwrap()[2..].to_owned();
         let release = check().await.unwrap().expect("a newer version");
-        assert_eq!((release.version.as_str(), release.notes()), ("99.1.0", "Faster"));
+        let new = release.since(VERSION);
+        assert_eq!((release.version.as_str(), new.len(), new[0].lines()), ("99.1.0", 1, &["Faster".to_owned()][..]));
 
         let bad: Release = serde_json::from_str(&list(&"0".repeat(64), "99.1.0")).unwrap();
         assert!(install(&bad, &here, &Progress::default()).await.unwrap_err().contains("damaged"));

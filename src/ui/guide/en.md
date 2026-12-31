@@ -244,11 +244,14 @@ Restart the browser once after the certificate was added. Your tabs come back.
 
 ## update | Updates, log, removing Tapline
 The version is at the bottom right. It turns into a button when there is a newer one.
-1. Click it, or open *About Tapline* in the ⋮ menu.
-2. Click *Get the update*, then *Restart now*. The restart clears the captured requests, so export them first if you need them.
-- *Save log* writes a file that tells what Tapline did. Send it along when something does not work. It has no requests, tokens or passwords.
-- *Remove Tapline from this computer* deletes the app, its settings and its certificate. Phones get their own settings back first.
-> about | Open About Tapline
+1. Click it. The window shows your version, the newest one and everything that changed in between.
+2. Click *Update and restart*. Tapline gets the new version, installs it and opens again.
+- The restart clears the list and turns devices off. Finish a test session first, and export requests that you need.
+- After the update, the same window tells what is new.
+- *Look for updates* asks at once. By itself Tapline asks when it starts and every six hours.
+- *Save log* in *About Tapline* writes a file that tells what Tapline did. Send it along when something does not work. It has no requests, tokens or passwords.
+- *Remove Tapline from this computer* in *About Tapline* deletes the app, its settings and its certificate. Phones get their own settings back first.
+> update | Open Updates
 
 ## keys | Shortcuts
 - `Cmd+P` all commands: type what you want to do

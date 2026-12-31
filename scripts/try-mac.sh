@@ -38,6 +38,37 @@ mv keep.sha256 "$SITE/Tapline-macos.zip.sha256"
 codesign --verify --deep --strict /Applications/Tapline.app
 if ls -d /Applications/.tapline-* 2>/dev/null; then echo "Something was left behind"; exit 1; fi
 
+echo "== update from inside a running Tapline"
+# The same app under a higher number, as a release would have it.
+mkdir -p next
+ditto -x -k "$SITE/Tapline-macos.zip" next
+plutil -replace CFBundleShortVersionString -string 99.0.0 next/Tapline.app/Contents/Info.plist
+codesign --force --sign - next/Tapline.app
+ditto -c -k --keepParent next/Tapline.app next/Tapline-macos.zip
+python3 - "$SITE" <<'PY'
+import hashlib, json, pathlib, sys
+site = pathlib.Path(sys.argv[1])
+latest = json.loads((site / "latest.json").read_text())
+latest["version"] = "99.0.0"
+latest["files"]["macos"]["sha256"] = hashlib.sha256(pathlib.Path("next/Tapline-macos.zip").read_bytes()).hexdigest()
+pathlib.Path("next/latest.json").write_text(json.dumps(latest))
+PY
+python3 -m http.server 8089 --bind 127.0.0.1 --directory next >/dev/null 2>&1 &
+NEXT=$!
+trap 'kill $SERVER $NEXT' EXIT
+TAPLINE_RELEASES=http://127.0.0.1:8089 TAPLINE_TRY_UPDATE=1 /Applications/Tapline.app/Contents/MacOS/tapline &
+OLD=$!
+for _ in $(seq 60); do kill -0 "$OLD" 2>/dev/null || break; sleep 1; done
+if kill -0 "$OLD" 2>/dev/null; then echo "The old one is still running"; cat "$LOG"; exit 1; fi
+sleep 8
+NEW=$(run) || { echo "It did not open again"; cat "$LOG"; exit 1; }
+[ "$NEW" != "$OLD" ]
+plutil -extract CFBundleShortVersionString raw /Applications/Tapline.app/Contents/Info.plist | grep -x 99.0.0
+codesign --verify --deep --strict /Applications/Tapline.app
+if ls -d /Applications/.tapline-* 2>/dev/null; then echo "Something was left behind"; exit 1; fi
+screencapture -x try/updated.png || true
+pkill -TERM -f "Tapline.app/Contents/MacOS/tapline"
+
 cp "$LOG" try/
 cat "$LOG"
 echo "== all good"

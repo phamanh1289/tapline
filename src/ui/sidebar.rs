@@ -86,7 +86,7 @@ impl App {
         if self.view.adb.is_none() {
             if let Some(progress) = self.view.adb_download.clone() {
                 muted(ui, tl("Getting adb from Google"));
-                super::about::progress_bar(ui, progress.share());
+                super::updates::progress_bar(ui, progress.share());
                 return;
             }
             muted(ui, tl("Tapline talks to Android phones through adb, a small tool from Google. It is not on this computer yet."));

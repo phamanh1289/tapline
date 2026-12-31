@@ -1,16 +1,40 @@
 name: Release
-# Push a tag such as v0.9.1 to publish that version.
+# Run it by hand with "publish" ticked, or push a tag such as v0.9.1.
 on:
   push:
     tags: ["v*"]
-  # By hand: builds and tries everything without publishing.
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it to everyone when all tests pass
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  # Stops at once when this version is out already, instead of after all the building.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.look.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ github.event_name == 'push' || (inputs.publish && github.ref == 'refs/heads/main') }}
+        run: |
+          VERSION=$(python3 -c 'import json; print(json.load(open("release.json"))["versions"][0]["version"])')
+          if [ "$WANTED" = true ] && gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Version $VERSION is published already. Write a new one in Cargo.toml and release.json"
+            exit 1
+          fi
+          echo "publish=$WANTED" >> "$GITHUB_OUTPUT"
   test:
+    needs: version
     uses: ./.github/workflows/test.yml
   mac:
+    needs: version
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +76,7 @@ jobs:
             dist/latest.json
             dist/notes.md
   windows:
+    needs: version
     runs-on: windows-latest
     # Not finished yet, so it does not hold back the Mac version.
     continue-on-error: true
@@ -86,8 +111,8 @@ jobs:
           name: try-${{ matrix.os }}
           path: try/
   publish:
-    needs: [test, mac, windows, try]
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.test.result == 'success' && needs.mac.result == 'success' && needs.try.result == 'success' }}
+    needs: [version, test, mac, windows, try]
+    if: ${{ !cancelled() && needs.version.outputs.publish == 'true' && needs.test.result == 'success' && needs.mac.result == 'success' && needs.try.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,4 +130,5 @@ jobs:
         run: |
           files=(Tapline-macos.zip Tapline-macos.zip.sha256 latest.json)
           [ -f Tapline-windows-preview.zip ] && files+=(Tapline-windows-preview.zip)
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "Tapline ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          VERSION=$(python3 -c 'import json; print(json.load(open("latest.json"))["version"])')
+          gh release create "v$VERSION" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Tapline $VERSION" --notes-file notes.md

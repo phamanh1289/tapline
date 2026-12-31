@@ -1,17 +1,16 @@
 # Publishing a version
 
-1. Write the new version in `Cargo.toml` and in `release.json`, with a line about what changed in English and Vietnamese.
-   Run `cargo build` once so that `Cargo.lock` follows. After changing dependencies, run `scripts/third-party.py`.
-2. Commit and push to `main`. *Test* must be green on GitHub.
-3. Push a tag with the same version:
+1. Write the new version in `Cargo.toml`, and add it at the top of `release.json` with its date and what changed, in
+   English and Vietnamese. People read these lines in the Updates window. Run `cargo build` once so that `Cargo.lock`
+   follows. After changing dependencies, run `scripts/third-party.py`.
+2. Commit and push to `main`.
+3. On GitHub, open [Actions > Release](https://github.com/phamanh1289/tapline/actions/workflows/release.yml), click
+   *Run workflow*, tick *Publish it to everyone when all tests pass*, and run it. Without the tick it builds and tries
+   everything, and publishes nothing. Pushing a tag such as `v0.9.1` does the same as the tick.
 
-   ```sh
-   git tag v0.9.1 && git push origin v0.9.1
-   ```
-
-GitHub builds the app for both kinds of Mac and publishes it. Installed copies find it within six hours, or at once with
-*About Tapline > Look for updates*. A release that turned out bad: publish a higher version. Deleting the release only
-stops people who have not updated yet.
+GitHub tests the code, builds the app for both kinds of Mac, installs and starts it on both, and only then publishes it.
+Installed copies find it within six hours, or at once with *Updates*. A release that turned out bad: publish a higher
+version. Deleting the release only stops people who have not updated yet.
 
 ## Signed by Apple (optional)
 

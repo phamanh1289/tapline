@@ -244,11 +244,14 @@ Khởi động lại trình duyệt một lần sau khi thêm chứng chỉ. Cá
 
 ## update | Cập nhật, log, gỡ Tapline
 Số phiên bản nằm ở góc dưới bên phải. Khi có bản mới, nó đổi thành nút bấm.
-1. Bấm vào đó, hoặc mở *About Tapline* trong menu ⋮.
-2. Bấm *Get the update*, rồi *Restart now*. Khởi động lại sẽ xóa danh sách request, nên hãy xuất ra trước nếu cần giữ.
-- *Save log* lưu một file ghi lại những gì Tapline đã làm. Gửi kèm file này khi có lỗi. Trong đó không có request, token hay mật khẩu.
-- *Remove Tapline from this computer* xóa app, cài đặt và chứng chỉ. Điện thoại được trả về cài đặt cũ trước.
-> about | Mở Giới thiệu Tapline
+1. Bấm vào đó. Cửa sổ hiện phiên bản đang dùng, phiên bản mới nhất và mọi thay đổi ở giữa.
+2. Bấm *Update and restart*. Tapline tải bản mới, cài đặt rồi tự mở lại.
+- Khởi động lại sẽ xóa danh sách và tắt các thiết bị. Hãy kết thúc phiên test trước, và xuất những request cần giữ.
+- Cập nhật xong, chính cửa sổ này cho biết có gì mới.
+- *Look for updates* để kiểm tra ngay. Tapline cũng tự kiểm tra lúc mở và mỗi sáu giờ.
+- *Save log* trong *About Tapline* lưu một file ghi lại những gì Tapline đã làm. Gửi kèm file này khi có lỗi. Trong đó không có request, token hay mật khẩu.
+- *Remove Tapline from this computer* trong *About Tapline* xóa app, cài đặt và chứng chỉ. Điện thoại được trả về cài đặt cũ trước.
+> update | Mở Cập nhật
 
 ## keys | Phím tắt
 - `Cmd+P` mọi lệnh: gõ điều bạn muốn làm
