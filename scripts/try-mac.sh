@@ -8,8 +8,8 @@ mkdir -p try
 python3 -m http.server 8088 --bind 127.0.0.1 --directory "$SITE" >/dev/null 2>&1 &
 SERVER=$!
 trap 'kill $SERVER' EXIT
-sleep 2
 export TAPLINE_RELEASES=http://127.0.0.1:8088
+curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused --connect-timeout 3 --max-time 60 "$TAPLINE_RELEASES/latest.json"
 
 run() { pgrep -f "Tapline.app/Contents/MacOS/tapline"; }
 LOG="$HOME/Library/Application Support/dev.tapline.Tapline/logs/tapline.log"
@@ -56,6 +56,8 @@ PY
 python3 -m http.server 8089 --bind 127.0.0.1 --directory next >/dev/null 2>&1 &
 NEXT=$!
 trap 'kill $SERVER $NEXT' EXIT
+# Python looks up its own name first, which can take a while on a Mac.
+curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused --connect-timeout 3 --max-time 60 http://127.0.0.1:8089/latest.json
 open --env TAPLINE_RELEASES=http://127.0.0.1:8089 --env TAPLINE_TRY_UPDATE=1 /Applications/Tapline.app
 OLD=""
 for _ in $(seq 20); do OLD=$(run) && break; sleep 1; done
