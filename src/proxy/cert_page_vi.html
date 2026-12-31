@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thiết lập Tapline</title>
+<style>
+:root{color-scheme:light dark;--ink:#1a2330;--muted:#586475;--panel:#f0f3f6;--line:#d5dce4;--accent:#0b6e80;--on:#fff;--ok:#1d7440}
+@media(prefers-color-scheme:dark){:root{--ink:#e2e7f0;--muted:#95a0b4;--panel:#1d2330;--line:#323b4d;--accent:#4dbbc8;--on:#0d1a20;--ok:#74c793;background:#161b25}}
+*{box-sizing:border-box}
+body{font:17px/1.5 system-ui,sans-serif;color:var(--ink);max-width:34rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+h1{font-size:1.5rem;line-height:1.25;margin:0 0 .25rem}
+h2{font-size:1.1rem;margin:1.75rem 0 .5rem}
+p{margin:.4rem 0}.m{color:var(--muted)}
+.b{display:block;width:100%;text-align:center;background:var(--accent);color:var(--on);padding:.9rem 1rem;border-radius:8px;text-decoration:none;font-weight:600;margin:.75rem 0}
+ol{padding-left:1.4rem;margin:.5rem 0}li{margin:.45rem 0}
+#s{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.75rem 1rem;margin:1rem 0}
+#s.ok{border-color:var(--ok);color:var(--ok);font-weight:600}
+code{font:600 1.05rem ui-monospace,monospace;user-select:all}
+details{border-top:1px solid var(--line);padding:.7rem 0}summary{cursor:pointer}
+[hidden]{display:none!important}
+</style></head><body>
+<h1>Đọc HTTPS từ điện thoại này</h1>
+<p class="m">Chỉ cần cài chứng chỉ Tapline một lần. Dùng được với app debug có tin chứng chỉ do người dùng cài.</p>
+<div id="s" role="status">Chưa cài. Dòng này tự đổi khi đã cài xong.</div>
+
+<section id="android">
+<h2 id="d1">1. Tải về</h2>
+<a class="b" id="dl" href="/ca.crt">Tải chứng chỉ</a>
+<h2 id="d2">2. Cài trong Settings (Cài đặt)</h2>
+<ol>
+<li>Mở <b>Settings</b> (Cài đặt) và tìm <b>CA certificate</b> (chứng chỉ CA).</li>
+<li>Chạm <b>CA certificate</b> (Chứng chỉ CA), rồi <b>Install anyway</b> (Vẫn cài đặt).</li>
+<li>Chọn <b>tapline-ca.crt</b> trong Downloads (Tệp đã tải xuống).</li>
+<li>Quay lại trang này.</li>
+</ol>
+<p class="m">Android cố ý bắt bạn tự làm bước này, không app nào làm thay được. Điện thoại phải có khóa màn hình.</p>
+<details><summary>Tìm không ra</summary>
+<p><b>Pixel:</b> Security &amp; privacy, More security &amp; privacy, Encryption &amp; credentials, Install a certificate.</p>
+<p><b>Samsung:</b> Security and privacy, More security settings, Install from phone storage.</p>
+<p><b>Máy khác:</b> tìm trong Security (Bảo mật) mục “Encryption &amp; credentials” hoặc “Credential storage”.</p></details>
+</section>
+
+<section id="ios" hidden>
+<h2>1. Tải về</h2>
+<a class="b" href="/ca.crt">Tải chứng chỉ</a>
+<p class="m">Dùng Safari và chạm Allow (Cho phép).</p>
+<h2>2. Cài và tin chứng chỉ</h2>
+<ol><li>Mở <b>Settings</b> (Cài đặt), chạm <b>Profile Downloaded</b> (Đã tải về hồ sơ), rồi <b>Install</b> (Cài đặt).</li>
+<li>Vào <b>General, About, Certificate Trust Settings</b> (Cài đặt chung, Giới thiệu, Cài đặt tin cậy chứng nhận) và bật <b>Tapline CA</b>.</li>
+<li>Quay lại trang này.</li></ol>
+</section>
+
+<section id="proxy" hidden>
+<h2>Cho traffic đi qua Wi-Fi</h2>
+<p>Trong cài đặt của mạng Wi-Fi, đặt proxy là Manual (Thủ công):</p>
+<p>Host <code id="h"></code></p><p>Cổng <code>{{PROXY_PORT}}</code></p>
+<p class="m">Đặt lại None (Không có) khi xong, nếu không điện thoại sẽ mất mạng khi Tapline đóng.</p>
+</section>
+
+<details><summary>Đã cài nhưng trang này không nhận ra</summary>
+<p>Mở trang này bằng Chrome hoặc Safari. Firefox dùng danh sách chứng chỉ riêng.</p></details>
+<p class="m">Gỡ chứng chỉ khi bạn không test nữa.</p>
+<script>
+const $=i=>document.getElementById(i),usb=location.search.includes('usb');
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)){$('ios').hidden=false;$('android').hidden=true}
+if(usb){$('d1').hidden=$('dl').hidden=true;$('d2').textContent='Cài trong Settings (Cài đặt)'}
+if('{{PROXY_PORT}}'!=='0'&&!usb){$('proxy').hidden=false;$('h').textContent=location.hostname}
+let done=false;
+async function check(){
+  if(done||document.hidden)return;
+  try{const r=await fetch('https://'+location.host+'/check',{cache:'no-store'});
+    if(r.ok){done=true;$('s').className='ok';$('s').textContent='Đã cài. Điện thoại này tin Tapline. Khởi động lại app rồi thử.';
+      $('android').hidden=$('ios').hidden=true}}catch(e){}
+}
+setInterval(check,2000);document.addEventListener('visibilitychange',check);check();
+</script>
+</body></html>

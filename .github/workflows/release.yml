@@ -1,0 +1,77 @@
+name: Release
+# Push a tag such as v0.9.1 to publish that version.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # Only with a certificate from Apple in the secrets of the repository.
+      - name: Get the signing certificate
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$CERTIFICATE" ] || exit 0
+          KEYCHAIN="$RUNNER_TEMP/sign.keychain-db"
+          PASSWORD=$(uuidgen)
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+      - name: Build
+        env:
+          TAPLINE_SIGN_ID: ${{ secrets.APPLE_SIGN_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: bash scripts/bundle-macos.sh --universal --zip
+      - run: lipo -archs dist/Tapline.app/Contents/MacOS/tapline | grep x86_64 | grep arm64
+      - run: python3 scripts/release-list.py "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            dist/Tapline-macos.zip
+            dist/Tapline-macos.zip.sha256
+            dist/latest.json
+            dist/notes.md
+  windows:
+    runs-on: windows-latest
+    # Not finished yet, so it does not hold back the Mac version.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: rustup default stable
+      - run: cargo build --release --locked
+      - run: Compress-Archive -Path target/release/tapline.exe, THIRD-PARTY.txt -DestinationPath Tapline-windows-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Tapline-windows-preview.zip
+  publish:
+    needs: [mac, windows]
+    if: ${{ !cancelled() && needs.mac.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(Tapline-macos.zip Tapline-macos.zip.sha256 latest.json)
+          [ -f Tapline-windows-preview.zip ] && files+=(Tapline-windows-preview.zip)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "Tapline ${GITHUB_REF_NAME#v}" --notes-file notes.md

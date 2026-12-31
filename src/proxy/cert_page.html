@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tapline setup</title>
+<style>
+:root{color-scheme:light dark;--ink:#1a2330;--muted:#586475;--panel:#f0f3f6;--line:#d5dce4;--accent:#0b6e80;--on:#fff;--ok:#1d7440}
+@media(prefers-color-scheme:dark){:root{--ink:#e2e7f0;--muted:#95a0b4;--panel:#1d2330;--line:#323b4d;--accent:#4dbbc8;--on:#0d1a20;--ok:#74c793;background:#161b25}}
+*{box-sizing:border-box}
+body{font:17px/1.5 system-ui,sans-serif;color:var(--ink);max-width:34rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+h1{font-size:1.5rem;line-height:1.25;margin:0 0 .25rem}
+h2{font-size:1.1rem;margin:1.75rem 0 .5rem}
+p{margin:.4rem 0}.m{color:var(--muted)}
+.b{display:block;width:100%;text-align:center;background:var(--accent);color:var(--on);padding:.9rem 1rem;border-radius:8px;text-decoration:none;font-weight:600;margin:.75rem 0}
+ol{padding-left:1.4rem;margin:.5rem 0}li{margin:.45rem 0}
+#s{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.75rem 1rem;margin:1rem 0}
+#s.ok{border-color:var(--ok);color:var(--ok);font-weight:600}
+code{font:600 1.05rem ui-monospace,monospace;user-select:all}
+details{border-top:1px solid var(--line);padding:.7rem 0}summary{cursor:pointer}
+[hidden]{display:none!important}
+</style></head><body>
+<h1>Read HTTPS from this phone</h1>
+<p class="m">Install the Tapline certificate once. It works for debug apps that trust user certificates.</p>
+<div id="s" role="status">Not installed yet. This changes by itself when it works.</div>
+
+<section id="android">
+<h2 id="d1">1. Download</h2>
+<a class="b" id="dl" href="/ca.crt">Download certificate</a>
+<h2 id="d2">2. Install it in Settings</h2>
+<ol>
+<li>Open <b>Settings</b> and search for <b>CA certificate</b>.</li>
+<li>Tap <b>CA certificate</b>, then <b>Install anyway</b>.</li>
+<li>Choose <b>tapline-ca.crt</b> in Downloads.</li>
+<li>Come back to this page.</li>
+</ol>
+<p class="m">Android asks for this step on purpose, so no app can do it for you. The phone needs a screen lock.</p>
+<details><summary>Search finds nothing</summary>
+<p><b>Pixel:</b> Security &amp; privacy, More security &amp; privacy, Encryption &amp; credentials, Install a certificate.</p>
+<p><b>Samsung:</b> Security and privacy, More security settings, Install from phone storage.</p>
+<p><b>Others:</b> look under Security for “Encryption &amp; credentials” or “Credential storage”.</p></details>
+</section>
+
+<section id="ios" hidden>
+<h2>1. Download</h2>
+<a class="b" href="/ca.crt">Download certificate</a>
+<p class="m">Use Safari and tap Allow.</p>
+<h2>2. Install and trust it</h2>
+<ol><li>Open <b>Settings</b>, tap <b>Profile Downloaded</b>, then <b>Install</b>.</li>
+<li>Go to <b>General, About, Certificate Trust Settings</b> and turn on <b>Tapline CA</b>.</li>
+<li>Come back to this page.</li></ol>
+</section>
+
+<section id="proxy" hidden>
+<h2>Send traffic over Wi-Fi</h2>
+<p>In the Wi-Fi network's settings, set the proxy to Manual:</p>
+<p>Host <code id="h"></code></p><p>Port <code>{{PROXY_PORT}}</code></p>
+<p class="m">Set it back to None when you finish, or the phone goes offline once Tapline closes.</p>
+</section>
+
+<details><summary>It is installed but this page does not notice</summary>
+<p>Open this page in Chrome or Safari. Firefox keeps its own list of certificates.</p></details>
+<p class="m">Remove the certificate when you stop testing.</p>
+<script>
+const $=i=>document.getElementById(i),usb=location.search.includes('usb');
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)){$('ios').hidden=false;$('android').hidden=true}
+if(usb){$('d1').hidden=$('dl').hidden=true;$('d2').textContent='Install it in Settings'}
+if('{{PROXY_PORT}}'!=='0'&&!usb){$('proxy').hidden=false;$('h').textContent=location.hostname}
+let done=false;
+async function check(){
+  if(done||document.hidden)return;
+  try{const r=await fetch('https://'+location.host+'/check',{cache:'no-store'});
+    if(r.ok){done=true;$('s').className='ok';$('s').textContent='Installed. This phone trusts Tapline. Restart your app and try it.';
+      $('android').hidden=$('ios').hidden=true}}catch(e){}
+}
+setInterval(check,2000);document.addEventListener('visibilitychange',check);check();
+</script>
+</body></html>

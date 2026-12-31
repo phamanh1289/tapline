@@ -1,0 +1,67 @@
+[package]
+name = "tapline"
+version = "0.9.0"
+edition = "2024"
+rust-version = "1.95"
+description = "HTTP(S) inspector for Android, iOS Simulator and web apps"
+repository = "https://github.com/phamanh1289/tapline"
+publish = false
+
+[lib]
+name = "tapline"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tapline"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "persistence", "system_fonts", "wayland", "x11"] }
+egui = "0.38"
+egui_extras = { version = "0.38", default-features = false }
+egui-phosphor = "0.15"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros", "process", "fs", "signal"] }
+hyper = { version = "1", features = ["http1", "http2", "server", "client"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "client-legacy", "http1", "http2"] }
+http-body-util = "0.1"
+http = "1"
+http-body = "1"
+bytes = "1"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "1"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "x509-parser"] }
+sha2 = "0.10"
+md-5 = "0.10"
+base64 = "0.22"
+flate2 = "1"
+brotli = "8"
+zstd = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tower-service = "0.3"
+parking_lot = "0.12"
+futures-util = "0.3"
+directories = "6"
+rfd = "0.15"
+qrcode = { version = "0.14", default-features = false }
+if-addrs = "0.13"
+similar = "2"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false }
+time = { version = "0.3", features = ["local-offset", "formatting", "macros", "parsing"] }
+x509-parser = "0.17"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
