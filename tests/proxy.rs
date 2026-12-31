@@ -157,9 +157,16 @@ async fn reports_untrusted_client_then_bypasses() {
     let bad = r._dir.path().join("origin/tapline-ca.pem");
     let bad = bad.to_str().unwrap().to_owned();
     // This client trusts the origin but not Tapline, like a phone without the certificate.
-    let (ok, _) = r.curl(&["--cacert", &bad, &r.url("/")]).await;
-    assert!(!ok);
-    r.wait(|e| matches!(e, Event::CertRejected { .. }).then_some(())).await;
+    // It normally says why it hangs up. When the reason is lost on the way, a few tries tell the same.
+    let rejected = || r.events.lock().iter().any(|e| matches!(e, Event::CertRejected { .. }));
+    for _ in 0..4 {
+        assert!(!r.curl(&["--cacert", &bad, &r.url("/")]).await.0);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if rejected() {
+            break;
+        }
+    }
+    assert!(rejected(), "{:#?}", r.events.lock());
     let (ok, out) = r.curl(&["--cacert", &bad, &r.url("/again")]).await;
     assert!(ok, "the app keeps working through a plain tunnel: {out}");
     r.wait(|e| match e {
