@@ -1124,7 +1124,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Almost everything is removed. Delete these yourself:\n{}", "Đã gỡ gần hết. Bạn tự xóa nốt:\n{}"),
     ("Quit", "Thoát"),
     ("The download is not signed by Google", "File tải về không có chữ ký của Google"),
-    ("A test session is running. Tapline will wait with the restart.", "Phiên test đang chạy. Tapline sẽ chờ, chưa khởi động lại ngay."),
+    ("There is a test session. Tapline will wait with the restart, so that you can save its report.", "Đang có phiên test. Tapline sẽ chờ, chưa khởi động lại, để bạn lưu báo cáo."),
     ("About Tapline: log, remove", "Giới thiệu Tapline: log, gỡ bỏ"),
     ("Downloading", "Đang tải về"),
     ("Export (HAR)", "Xuất (HAR)"),
@@ -1142,5 +1142,5 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Your version", "Phiên bản của bạn"),
     ("Restart now", "Khởi động lại ngay"),
     ("Restart to update", "Khởi động lại để cập nhật"),
-    ("The new version is installed. A test session is running, so Tapline waits for you to restart.", "Đã cài phiên bản mới. Phiên test đang chạy nên Tapline chờ bạn khởi động lại."),
+    ("The new version is installed. Save the report of your test session, then restart.", "Đã cài phiên bản mới. Hãy lưu báo cáo phiên test rồi khởi động lại."),
 ];

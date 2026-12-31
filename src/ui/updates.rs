@@ -65,7 +65,7 @@ impl App {
 
     /// Looks for a new version now and then, without a word when that fails.
     pub(super) fn update_work(&mut self) {
-        if matches!(*self.updates.step.lock(), Step::Ready(_)) && !self.in_session() {
+        if matches!(*self.updates.step.lock(), Step::Ready(_)) && !self.has_session() {
             self.restart();
         }
         if !self.settings.check_updates {
@@ -148,8 +148,9 @@ impl App {
         });
     }
 
-    fn in_session(&self) -> bool {
-        self.testing.session.as_ref().is_some_and(|s| s.ended.is_none())
+    /// Steps and pictures of a session are only in memory, also after it was finished.
+    fn has_session(&self) -> bool {
+        self.testing.session.is_some()
     }
 
     fn restart(&mut self) {
@@ -244,7 +245,7 @@ impl App {
                 progress_bar(ui, share);
             }
             Step::Ready(_) if !self.updates.restarting => {
-                ui.label(tl("The new version is installed. A test session is running, so Tapline waits for you to restart."));
+                ui.label(tl("The new version is installed. Save the report of your test session, then restart."));
                 if primary_button(ui, tl("Restart now")).clicked() {
                     self.restart();
                 }
@@ -280,8 +281,8 @@ impl App {
 
     /// What a restart ends, so that nobody loses work by surprise.
     fn before_restart(&mut self, ui: &mut Ui, p: &Palette) {
-        if self.in_session() {
-            ui.label(RichText::new(tl("A test session is running. Tapline will wait with the restart.")).color(p.warn));
+        if self.has_session() {
+            ui.label(RichText::new(tl("There is a test session. Tapline will wait with the restart, so that you can save its report.")).color(p.warn));
         } else if self.total > 0 {
             ui.horizontal(|ui| {
                 muted(ui, tr!("The restart clears {} and turns devices off.", count(self.total, "request")));

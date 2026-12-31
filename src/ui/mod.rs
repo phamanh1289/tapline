@@ -743,7 +743,6 @@ impl App {
         let ctx = ui.ctx().clone();
         self.refresh(&ctx);
         self.client_work(&ctx);
-        self.update_work();
         self.keys(&ctx);
         for file in ctx.input(|i| i.raw.dropped_files.clone()) {
             let ours = file.path().extension().is_some_and(|e| e == "json") && std::fs::read_to_string(file.path()).is_ok_and(|t| t.contains("\"tapline\""));
@@ -856,6 +855,10 @@ impl App {
 }
 
 impl eframe::App for App {
+    // Also runs while the window is hidden.
+    fn logic(&mut self, _: &egui::Context, _: &mut eframe::Frame) {
+        self.update_work();
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         self.show(ui);
     }

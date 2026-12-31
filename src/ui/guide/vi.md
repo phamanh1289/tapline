@@ -246,7 +246,7 @@ Khởi động lại trình duyệt một lần sau khi thêm chứng chỉ. Cá
 Số phiên bản nằm ở góc dưới bên phải. Khi có bản mới, nó đổi thành nút bấm.
 1. Bấm vào đó. Cửa sổ hiện phiên bản đang dùng, phiên bản mới nhất và mọi thay đổi ở giữa.
 2. Bấm *Update and restart*. Tapline tải bản mới, cài đặt rồi tự mở lại.
-- Khởi động lại sẽ xóa danh sách và tắt các thiết bị. Hãy xuất trước những request cần giữ. Khi phiên test đang chạy, Tapline chờ tới khi phiên kết thúc hoặc bạn bấm *Restart now*.
+- Khởi động lại sẽ xóa danh sách và tắt các thiết bị. Hãy xuất trước những request cần giữ. Khi có phiên test, Tapline chờ bạn lưu báo cáo xong và bấm *Restart now*.
 - Cập nhật xong, chính cửa sổ này cho biết có gì mới.
 - *Look for updates* để kiểm tra ngay. Tapline cũng tự kiểm tra lúc mở và mỗi sáu giờ.
 - *Save log* trong *About Tapline* lưu một file ghi lại những gì Tapline đã làm. Gửi kèm file này khi có lỗi. Trong đó không có request, token hay mật khẩu.
