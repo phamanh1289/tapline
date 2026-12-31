@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Writes dist/latest.json, which installed copies read to find updates. Usage: release-list.py v1.2.3"""
+"""Writes dist/latest.json, which installed copies read to find updates. Usage: release-list.py [v1.2.3]"""
 import hashlib, json, pathlib, re, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
 release = json.loads((root / "release.json").read_text(encoding="utf-8"))
 cargo = re.search(r'^version = "(.+)"', (root / "Cargo.toml").read_text(encoding="utf-8"), re.M)[1]
-tag = sys.argv[1].removeprefix("v")
+tag = "".join(sys.argv[1:2]).removeprefix("v") or cargo
 if not tag == cargo == release["version"]:
     sys.exit(f"The tag ({tag}), Cargo.toml ({cargo}) and release.json ({release['version']}) must have the same version")
 name = "Tapline-macos.zip"

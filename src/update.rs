@@ -33,9 +33,13 @@ impl Release {
     }
 }
 
-/// The folder of the newest release. Another one can be set for testing.
-fn address() -> String {
-    std::env::var("TAPLINE_RELEASES").unwrap_or_else(|_| format!("{PAGE}/releases/latest/download"))
+/// The folder of the newest release, or of one version. Another place can be set for testing.
+fn address(version: Option<&str>) -> String {
+    std::env::var("TAPLINE_RELEASES").unwrap_or_else(|_| match version {
+        // The newest one may be another by the time the button is clicked.
+        Some(v) => format!("{PAGE}/releases/download/v{v}"),
+        None => format!("{PAGE}/releases/latest/download"),
+    })
 }
 
 fn parts(v: &str) -> Vec<u32> {
@@ -44,7 +48,11 @@ fn parts(v: &str) -> Vec<u32> {
 
 /// The newest release, or `None` when this is it.
 pub async fn check() -> Result<Option<Release>, String> {
-    let data = net::get(&format!("{}/latest.json", address()), 256 * 1024, &Progress::default()).await?;
+    let data = match net::get(&format!("{}/latest.json", address(None)), 256 * 1024, &Progress::default()).await {
+        // Nothing was published yet.
+        Err(e) if e == tr!("The server answered {}", 404) => return Ok(None),
+        data => data?,
+    };
     let r: Release = serde_json::from_slice(&data).map_err(|e| tr!("The list of versions could not be read: {}", e))?;
     Ok((parts(&r.version) > parts(VERSION)).then_some(r))
 }
@@ -64,19 +72,34 @@ pub async fn install(release: &Release, app: &Path, progress: &Progress) -> Resu
     if file.name.contains(['/', '\\', '?', '#']) {
         return Err(tl("This version has no file for this computer").into());
     }
-    let zip = net::get(&format!("{}/{}", address(), file.name), 200 * 1024 * 1024, progress).await?;
+    let zip = net::get(&format!("{}/{}", address(Some(&release.version)), file.name), 200 * 1024 * 1024, progress).await?;
     let sum: String = Sha256::digest(&zip).iter().map(|b| format!("{b:02x}")).collect();
     if !sum.eq_ignore_ascii_case(&file.sha256) {
         return Err(tl("The download is damaged. Try again").into());
     }
     let parent = app.parent().ok_or(tl("Tapline cannot be replaced here"))?;
     // On the same disk, so that the last step is only a rename.
-    let work = parent.join(format!(".tapline-update-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&work);
+    clean(parent);
+    let work = parent.join(format!("{WORK}{}", std::process::id()));
     std::fs::create_dir(&work).map_err(|e| tr!("Tapline may not write to {}: {}", parent.display(), e))?;
     let out = swap(&zip, app, &work, &release.version).await;
-    let _ = std::fs::remove_dir_all(&work);
-    out
+    if app.exists() {
+        let _ = std::fs::remove_dir_all(&work);
+        return out;
+    }
+    out.map_err(|e| tr!("{}. The previous version is in {}", e, work.display()))
+}
+
+const WORK: &str = ".tapline-update-";
+
+/// Removes what an update that was interrupted left behind.
+pub fn clean(folder: &Path) {
+    for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        // The only copy of the application may be in there.
+        if e.file_name().to_string_lossy().starts_with(WORK) && folder.join("Tapline.app").exists() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 async fn swap(zip: &[u8], app: &Path, work: &Path, version: &str) -> Result<(), String> {
@@ -144,11 +167,15 @@ mod tests {
 
     fn app(at: &Path, version: &str) {
         std::fs::create_dir_all(at.join("Contents/MacOS")).unwrap();
-        std::fs::write(at.join("Contents/MacOS/tapline"), version).unwrap();
-        std::fs::write(at.join("Contents/Info.plist"), format!("<string>{version}</string>")).unwrap();
+        std::fs::write(at.join("Contents/MacOS/tapline"), format!("#!/bin/sh\n# {version}\n")).unwrap();
+        let info = format!("<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>tapline</string><key>CFBundleIdentifier</key><string>test.tapline</string><key>CFBundleShortVersionString</key><string>{version}</string></dict></plist>");
+        std::fs::write(at.join("Contents/Info.plist"), info).unwrap();
+        if cfg!(target_os = "macos") {
+            assert!(std::process::Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(at).status().unwrap().success());
+        }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     #[tokio::test]
     async fn replaces_the_app_and_leaves_it_alone_when_something_is_wrong() {
         let (site, disk) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -164,7 +191,7 @@ mod tests {
 
         let here = disk.path().join("Tapline.app");
         app(&here, "0.1.0");
-        let version = || std::fs::read_to_string(here.join("Contents/MacOS/tapline")).unwrap();
+        let version = || std::fs::read_to_string(here.join("Contents/MacOS/tapline")).unwrap().lines().last().unwrap()[2..].to_owned();
         let release = check().await.unwrap().expect("a newer version");
         assert_eq!((release.version.as_str(), release.notes()), ("99.1.0", "Faster"));
 

@@ -56,7 +56,7 @@ impl App {
         let (title, size) = match dialog {
             Dialog::Rules => (tl("Rules"), vec2(780.0, 540.0)),
             Dialog::Help => (tl("User guide"), vec2(880.0, 620.0)),
-            Dialog::About => (tl("About Tapline"), vec2(520.0, 440.0)),
+            Dialog::About => (tl("About Tapline"), vec2(520.0, 460.0)),
             Dialog::Settings => (tl("Settings"), vec2(600.0, 600.0)),
             Dialog::Setup(_) => (tl("Setup guide"), vec2(680.0, 600.0)),
             Dialog::Phone => (tl("Set up a phone by hand"), vec2(720.0, 400.0)),

@@ -97,6 +97,17 @@ pub async fn untrust_cert(pem: &Path) -> Result<(), String> {
     super::cmd::run_for(Path::new("/usr/bin/security"), &args, std::time::Duration::from_secs(180)).await.map(|_| ())
 }
 
+/// Takes the certificate out of the keychain. Without that it stays there, although not trusted.
+pub async fn forget_cert(pem: &Path) {
+    use x509_parser::prelude::*;
+    let Ok(text) = std::fs::read(pem) else { return };
+    let Ok((_, file)) = parse_x509_pem(&text) else { return };
+    let name = file.parse_x509().ok().and_then(|c| c.subject().iter_common_name().next()?.as_str().ok().map(str::to_owned));
+    if let Some(name) = name.filter(|n| n.starts_with("Tapline CA ")) {
+        let _ = run(Path::new("/usr/bin/security"), &["delete-certificate", "-c", &name]).await;
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Simulator {
     pub udid: String,

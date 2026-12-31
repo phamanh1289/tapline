@@ -20,7 +20,9 @@ main() {
 
   # On the same disk as its final place, so that the last step is only a rename.
   WORK=$(mktemp -d "$apps/.tapline-install.XXXXXX")
-  trap 'rm -rf "$WORK"' EXIT
+  APP="$apps/Tapline.app"
+  # The version from before comes back if this stops halfway.
+  trap 'if [ -e "$WORK/old.app" ] && [ ! -e "$APP" ]; then mv "$WORK/old.app" "$APP"; fi; rm -rf "$WORK"' EXIT
 
   echo "Downloading Tapline"
   curl -fL --progress-bar "$from/Tapline-macos.zip" -o "$WORK/Tapline-macos.zip"
@@ -33,10 +35,10 @@ main() {
     echo "Tapline is open. Close it to go on."
     while pgrep -f "Tapline.app/Contents/MacOS/tapline" >/dev/null; do sleep 1; done
   fi
-  if [ -e "$apps/Tapline.app" ]; then mv "$apps/Tapline.app" "$WORK/old.app"; fi
-  mv "$WORK/Tapline.app" "$apps/Tapline.app"
-  echo "Installed $apps/Tapline.app"
-  open "$apps/Tapline.app"
+  if [ -e "$APP" ]; then mv "$APP" "$WORK/old.app"; fi
+  mv "$WORK/Tapline.app" "$APP"
+  echo "Installed $APP"
+  open "$APP"
 }
 
 main "$@"

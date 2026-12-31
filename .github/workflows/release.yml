@@ -3,9 +3,13 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # By hand: builds and tries everything without publishing.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
   mac:
     runs-on: macos-latest
     steps:
@@ -36,7 +40,7 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: bash scripts/bundle-macos.sh --universal --zip
       - run: lipo -archs dist/Tapline.app/Contents/MacOS/tapline | grep x86_64 | grep arm64
-      - run: python3 scripts/release-list.py "$GITHUB_REF_NAME"
+      - run: python3 scripts/release-list.py "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -59,16 +63,41 @@ jobs:
         with:
           name: windows
           path: Tapline-windows-preview.zip
+  # Installs it the way people do, on both kinds of Mac, before anyone else can.
+  try:
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: site
+      - run: bash scripts/try-mac.sh site
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: try-${{ matrix.os }}
+          path: try/
   publish:
-    needs: [mac, windows]
-    if: ${{ !cancelled() && needs.mac.result == 'success' }}
+    needs: [test, mac, windows, try]
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.test.result == 'success' && needs.mac.result == 'success' && needs.try.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          merge-multiple: true
+          name: mac
+      # Missing when the preview did not build.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: windows
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |

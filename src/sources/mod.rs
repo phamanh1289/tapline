@@ -1376,6 +1376,45 @@ impl Hub {
     }
 
     /// Undoes every change. Called on exit, so it is bounded in time.
+    /// Phones and services that still have settings from Tapline.
+    pub fn owes(&self) -> Vec<String> {
+        let s = self.0.state.lock();
+        let serials: std::collections::BTreeSet<&String> = s.pending.android.keys().chain(s.pending.conditions.keys()).collect();
+        let name = |serial: &str| s.view.devices.iter().find(|d| d.serial == serial).map_or(serial.to_owned(), |d| d.name.clone());
+        let mut out: Vec<String> = serials.into_iter().map(|x| name(x)).collect();
+        if !s.pending.system_proxy.is_empty() {
+            out.push(tl("System proxy").into());
+        }
+        out
+    }
+
+    /// Those that cannot be put back now, because the phone is not connected.
+    pub fn out_of_reach(&self) -> Vec<String> {
+        let s = self.0.state.lock();
+        let here = |serial: &str| s.view.devices.iter().any(|d| d.serial == serial && d.status == "device");
+        let serials: std::collections::BTreeSet<&String> = s.pending.android.keys().chain(s.pending.conditions.keys()).filter(|x| !here(x)).collect();
+        serials.into_iter().map(|x| s.view.devices.iter().find(|d| d.serial == *x).map_or(x.clone(), |d| d.name.clone())).collect()
+    }
+
+    /// Waits until the browser windows that Tapline opened have closed, and ends them if they do not.
+    pub async fn browsers_ended(&self) {
+        let pids: Vec<u32> = self.0.state.lock().browser_pids.values().copied().collect();
+        if cfg!(windows) || pids.is_empty() {
+            return;
+        }
+        let kill = Path::new("/bin/kill");
+        for pid in pids {
+            let pid = pid.to_string();
+            for _ in 0..25 {
+                if cmd::run(kill, &["-0", &pid]).await.is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            let _ = cmd::run(kill, &["-KILL", &pid]).await;
+        }
+    }
+
     pub async fn shut_down(&self) {
         if self.0.closing.swap(true, Ordering::Relaxed) {
             return;

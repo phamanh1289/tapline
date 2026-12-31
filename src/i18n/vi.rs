@@ -1125,4 +1125,7 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("adb {} is ready. Connect your phone", "adb {} đã sẵn sàng. Hãy kết nối điện thoại"),
     ("{}  This is the newest version", "{}  Đây là phiên bản mới nhất"),
     ("{}  Update to {}", "{}  Cập nhật lên {}"),
+    ("Connect {} first. Otherwise it keeps the settings that Tapline changed.", "Hãy kết nối {} trước. Nếu không, máy đó vẫn giữ các cài đặt mà Tapline đã đổi."),
+    ("Delete anyway and quit", "Vẫn xóa và thoát"),
+    ("{}. The previous version is in {}", "{}. Phiên bản cũ nằm ở {}"),
 ];

@@ -195,10 +195,16 @@ impl App {
             return;
         }
         ui.add(egui::Label::new(tl("This deletes the app, its settings, rules, collections, browser windows and certificate. Phones and the system proxy get their own settings back first. A certificate that you installed on a phone stays until you remove it there.")).wrap());
+        let away = self.hub.out_of_reach();
+        if !away.is_empty() {
+            ui.add(egui::Label::new(RichText::new(tr!("Connect {} first. Otherwise it keeps the settings that Tapline changed.", away.join(", "))).color(p.warn)).wrap());
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if ui.button(RichText::new(tl("Delete everything and quit")).color(p.error)).clicked() {
+            let label = if away.is_empty() { tl("Delete everything and quit") } else { tl("Delete anyway and quit") };
+            if ui.button(RichText::new(label).color(p.error)).clicked() {
                 self.remove_all = true;
+                self.remove_anyway = !away.is_empty();
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             if ui.button(tl("Keep")).clicked() {

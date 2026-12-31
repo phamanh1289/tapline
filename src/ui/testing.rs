@@ -334,7 +334,8 @@ impl App {
         if let Some(c) = crashes.last()
             && self.testing.crashes.last().is_none_or(|l| !Arc::ptr_eq(l, c))
         {
-            self.toast(true, tr!("{} of {}: {}", c.kind.label(), c.app, c.title.chars().take(140).collect::<String>()));
+            log::info!("{:?} of {}", c.kind, c.app);
+            self.show_toast(true, tr!("{} of {}: {}", c.kind.label(), c.app, c.title.chars().take(140).collect::<String>()));
         }
         self.testing.crashes = crashes;
         if let Some(from) = recording {

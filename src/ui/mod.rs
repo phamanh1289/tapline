@@ -160,6 +160,7 @@ pub struct App {
     ctx: egui::Context,
     /// Everything is deleted on the way out.
     remove_all: bool,
+    remove_anyway: bool,
     toasts: Vec<Toast>,
     focus_filter: bool,
 }
@@ -275,6 +276,7 @@ impl App {
             about: Default::default(),
             ctx: ctx.clone(),
             remove_all: false,
+            remove_anyway: false,
             toasts: vec![],
             focus_filter: false,
             settings,
@@ -333,11 +335,16 @@ impl App {
     }
 
     fn toast(&mut self, error: bool, text: impl Into<String>) {
-        let secs = if error { 10 } else { 4 };
         let text = text.into();
         if error {
             log::warn!("{text}");
         }
+        self.show_toast(error, text);
+    }
+
+    /// Without writing to the log, for text that comes from an inspected app.
+    fn show_toast(&mut self, error: bool, text: String) {
+        let secs = if error { 10 } else { 4 };
         self.toasts.push(Toast { notice: Notice { error, text }, since: Instant::now(), until: Instant::now() + Duration::from_secs(secs) });
     }
 
@@ -851,8 +858,14 @@ impl eframe::App for App {
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.shut_down();
-        if self.remove_all {
-            self.rt.block_on(crate::uninstall::run(&self.dir, crate::update::installed_app().as_deref()));
+        if self.remove_all && self.remove_anyway || self.remove_all && self.hub.owes().is_empty() {
+            self.rt.block_on(async {
+                self.hub.browsers_ended().await;
+                crate::uninstall::run(&self.dir, crate::update::installed_app().as_deref()).await;
+            });
+        } else if self.remove_all {
+            // The next start puts it back from the file that is kept.
+            log::warn!("not removed, because some settings could not be put back");
         }
     }
 }
