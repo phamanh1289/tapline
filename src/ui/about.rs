@@ -56,7 +56,8 @@ impl About {
     /// Lets a removal that is under way come to its end.
     pub(super) fn wait(&self, rt: &tokio::runtime::Runtime) {
         rt.block_on(async {
-            for _ in 0..200 {
+            // As long as the Mac may ask for a password.
+            for _ in 0..2000 {
                 if !matches!(*self.removing.lock(), Removing::Working) {
                     break;
                 }

@@ -1133,4 +1133,5 @@ pub const TEXTS: &[(&str, &str)] = &[
     ("Tapline is removed.", "Đã gỡ Tapline."),
     ("Almost everything is removed. Delete these yourself:\n{}", "Đã gỡ gần hết. Bạn tự xóa nốt:\n{}"),
     ("Quit", "Thoát"),
+    ("The download is not signed by Google", "File tải về không có chữ ký của Google"),
 ];

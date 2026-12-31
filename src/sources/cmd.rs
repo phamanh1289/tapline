@@ -120,7 +120,13 @@ pub async fn download_adb(dir: &Path, progress: &crate::net::Progress) -> Result
     let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
     let ready = async {
         crate::net::unzip(&archive, &work).await?;
-        let out = run(&work.join("platform-tools").join(exe), &["version"]).await?;
+        let adb = work.join("platform-tools").join(exe);
+        if cfg!(target_os = "macos") {
+            // Google's own signature, by the id of its team at Apple.
+            let google = "-R=anchor apple generic and certificate leaf[subject.OU] = \"EQHXZ8M8AV\"";
+            run(Path::new("/usr/bin/codesign"), &["--verify", "--strict", google, &adb.to_string_lossy()]).await.map_err(|_| tl("The download is not signed by Google").to_owned())?;
+        }
+        let out = run(&adb, &["version"]).await?;
         let version = out.lines().find_map(|l| l.strip_prefix("Version ")).unwrap_or("").split('-').next().unwrap_or("").to_owned();
         let to = dir.join("platform-tools");
         let _ = std::fs::remove_dir_all(&to);

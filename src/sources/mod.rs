@@ -166,6 +166,8 @@ struct Inner {
     closing: AtomicBool,
     /// Test settings change one after the other, so that none is mistaken for an original value.
     conditions: tokio::sync::Mutex<()>,
+    /// Held while everything is put back, so that a second caller waits for it.
+    ending: tokio::sync::Mutex<()>,
     changed: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -204,6 +206,7 @@ impl Hub {
             dir,
             closing: AtomicBool::new(false),
             conditions: Default::default(),
+            ending: Default::default(),
             changed: Box::new(changed),
         }));
         let h = hub.clone();
@@ -1432,6 +1435,7 @@ impl Hub {
 
     /// Undoes every change. Called on exit, so it is bounded in time.
     pub async fn shut_down(&self) {
+        let _one = self.0.ending.lock().await;
         if self.0.closing.swap(true, Ordering::Relaxed) {
             return;
         }

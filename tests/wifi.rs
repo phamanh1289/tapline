@@ -1,6 +1,6 @@
 //! Pairing over Wi-Fi, debug apps and the watcher on the phone. The scripts for the phone run
-//! in a real shell, with small stand-ins for Android's own commands.
-#![cfg(unix)]
+//! in a real shell, with small stand-ins for Android's own commands. A phone runs Linux, so this does too.
+#![cfg(target_os = "linux")]
 
 use parking_lot::Mutex;
 use std::os::unix::fs::PermissionsExt;

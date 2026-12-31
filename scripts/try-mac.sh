@@ -42,6 +42,10 @@ cp "$LOG" try/
 cat "$LOG"
 echo "== all good"
 
-# Only to know it. Nothing depends on Google's server here.
-{ curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-darwin.zip -o tools.zip && ditto -x -k tools.zip tools &&
-  codesign -dv --verbose=2 tools/platform-tools/adb 2>&1 | tee try/adb.txt; } || true
+# The check that Tapline makes before it uses adb from Google. Nothing depends on their server here.
+if curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-darwin.zip -o tools.zip; then
+  ditto -x -k tools.zip tools
+  codesign --verify --strict '-R=anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV"' tools/platform-tools/adb
+  if codesign --verify --strict '-R=anchor apple generic and certificate leaf[subject.OU] = "XXXXXXXXXX"' tools/platform-tools/adb; then echo "The check lets everyone through"; exit 1; fi
+  echo "adb is signed by Google"
+fi

@@ -32,11 +32,16 @@ pub async fn run(dir: &Path, app: Option<&Path>) -> Vec<PathBuf> {
     if let Some(folder) = app.and_then(Path::parent) {
         crate::update::clean(folder);
     }
+    // Asked before, because it cannot be found any more once a part of it is gone.
+    let running = crate::update::running_app();
     if let Some(app) = app.filter(|a| a.file_name().is_some_and(|n| n == "Tapline.app")) {
         let _ = std::fs::remove_dir_all(app);
     }
     // Also when it has another name or runs from a place that is not ours to change.
-    left.extend(crate::update::running_app().filter(|a| a.exists()));
+    left.extend(running.filter(|a| a.exists()).map(|a| {
+        // A read-only copy that macOS made. The real one is where the user put it.
+        if a.to_string_lossy().contains("/AppTranslocation/") { PathBuf::from("Tapline.app") } else { a }
+    }));
     left
 }
 
