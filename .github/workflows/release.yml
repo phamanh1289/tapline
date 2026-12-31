@@ -11,6 +11,10 @@ on:
         default: false
 permissions:
   contents: read
+# One after the other. A second run never cancels one that is publishing.
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
   # Stops at once when this version is out already, instead of after all the building.
   version:
@@ -22,12 +26,17 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
-          WANTED: ${{ github.event_name == 'push' || (inputs.publish && github.ref == 'refs/heads/main') }}
+          WANTED: ${{ github.event_name == 'push' || inputs.publish }}
         run: |
           VERSION=$(python3 -c 'import json; print(json.load(open("release.json"))["versions"][0]["version"])')
-          if [ "$WANTED" = true ] && gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Version $VERSION is published already. Write a new one in Cargo.toml and release.json"
-            exit 1
+          stop() { echo "::error::$1"; exit 1; }
+          if [ "$WANTED" = true ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || [ "$GITHUB_REF_TYPE" = tag ] || stop "Only main can be published"
+            if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              stop "Version $VERSION is published already. Write a new one in Cargo.toml and release.json"
+            fi
+            TAGGED=$(git ls-remote origin "refs/tags/v$VERSION" "refs/tags/v$VERSION^{}" | tail -1 | cut -f1)
+            [ -z "$TAGGED" ] || [ "$TAGGED" = "$GITHUB_SHA" ] || stop "The tag v$VERSION is on other code. Use the next version"
           fi
           echo "publish=$WANTED" >> "$GITHUB_OUTPUT"
   test:

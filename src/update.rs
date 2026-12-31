@@ -21,8 +21,9 @@ pub struct Release {
     versions: Vec<Changes>,
 }
 
-/// What one version changed.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+/// What one version changed. Nothing is required, so that a list from the future can still be read.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
 pub struct Changes {
     pub version: String,
     date: String,
@@ -170,7 +171,14 @@ async fn swap(zip: &[u8], app: &Path, work: &Path, version: &str) -> Result<(), 
 /// Opens the application again as soon as this process has ended.
 pub fn reopen_after_exit(app: &Path) {
     let script = "while kill -0 \"$0\" 2>/dev/null; do sleep 0.2; done; open \"$1\"";
-    let _ = std::process::Command::new("/bin/sh").arg("-c").arg(script).arg(std::process::id().to_string()).arg(app).spawn();
+    let mut sh = std::process::Command::new("/bin/sh");
+    sh.arg("-c").arg(script).arg(std::process::id().to_string()).arg(app);
+    // `open` passes these on, and they are for one run of a test only.
+    sh.env_remove("TAPLINE_TRY_UPDATE").env_remove("TAPLINE_RELEASES");
+    // On its own, so that it outlives this process.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut sh, 0);
+    let _ = sh.spawn();
 }
 
 #[cfg(test)]

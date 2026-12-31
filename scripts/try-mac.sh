@@ -56,8 +56,9 @@ PY
 python3 -m http.server 8089 --bind 127.0.0.1 --directory next >/dev/null 2>&1 &
 NEXT=$!
 trap 'kill $SERVER $NEXT' EXIT
-TAPLINE_RELEASES=http://127.0.0.1:8089 TAPLINE_TRY_UPDATE=1 /Applications/Tapline.app/Contents/MacOS/tapline &
-OLD=$!
+open --env TAPLINE_RELEASES=http://127.0.0.1:8089 --env TAPLINE_TRY_UPDATE=1 /Applications/Tapline.app
+sleep 2
+OLD=$(run)
 for _ in $(seq 60); do kill -0 "$OLD" 2>/dev/null || break; sleep 1; done
 if kill -0 "$OLD" 2>/dev/null; then echo "The old one is still running"; cat "$LOG"; exit 1; fi
 sleep 8

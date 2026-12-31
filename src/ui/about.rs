@@ -68,7 +68,7 @@ impl App {
         ui.add_space(8.0);
         section(ui, tl("Updates"));
         ui.horizontal(|ui| {
-            if ui.button(tl("Updates and what is new")).clicked() {
+            if ui.add_enabled(!self.about.is_removing(), egui::Button::new(tl("Updates and what is new"))).clicked() {
                 self.open_update();
             }
         });

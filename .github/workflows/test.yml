@@ -8,7 +8,8 @@ permissions:
   contents: read
 concurrency:
   group: test-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Not when it is a part of a release.
+  cancel-in-progress: ${{ github.workflow == 'Test' }}
 jobs:
   test:
     runs-on: ubuntu-latest

@@ -33,6 +33,7 @@ pub struct Updates {
     checked: Option<Instant>,
     /// Set on the first start after an update.
     came_from: Option<String>,
+    restarting: bool,
 }
 
 impl Updates {
@@ -55,7 +56,8 @@ impl App {
     /// nothing when it did not write that down yet.
     pub(super) fn welcome_update(&mut self, was_here: bool) {
         let before = std::mem::replace(&mut self.settings.last_version, VERSION.into());
-        if was_here && before != VERSION {
+        // Going back to an older version is no news.
+        if was_here && (before.is_empty() || update::is_newer(VERSION, &before)) {
             self.updates.came_from = Some(before);
             self.dialog = Some(Dialog::Update);
         }
@@ -63,6 +65,9 @@ impl App {
 
     /// Looks for a new version now and then, without a word when that fails.
     pub(super) fn update_work(&mut self) {
+        if matches!(*self.updates.step.lock(), Step::Ready(_)) && !self.in_session() {
+            self.restart();
+        }
         if !self.settings.check_updates {
             return;
         }
@@ -133,11 +138,7 @@ impl App {
         let (step, ctx) = (self.updates.step.clone(), self.ctx.clone());
         self.rt.spawn(async move {
             match update::install(&r, &app, &progress).await {
-                Ok(()) => {
-                    *step.lock() = Step::Ready(r);
-                    update::reopen_after_exit(&app);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                Ok(()) => *step.lock() = Step::Ready(r),
                 Err(e) => {
                     log::warn!("update to {} failed: {e}", r.version);
                     *step.lock() = Step::Failed(e, Some(r));
@@ -147,12 +148,27 @@ impl App {
         });
     }
 
+    fn in_session(&self) -> bool {
+        self.testing.session.as_ref().is_some_and(|s| s.ended.is_none())
+    }
+
+    fn restart(&mut self) {
+        if std::mem::replace(&mut self.updates.restarting, true) {
+            return;
+        }
+        if let Some(app) = update::installed_app() {
+            update::reopen_after_exit(&app);
+        }
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
     /// The version in the status bar, which turns into a button when there is a newer one.
     pub(super) fn version_button(&mut self, ui: &mut Ui) {
         let p = palette(ui);
         let text = match &*self.updates.step.lock() {
             Step::Available(r) => RichText::new(tr!("{}  Update to {}", icon::ARROW_CIRCLE_UP, r.version)).color(p.accent).font(semibold(12.0)),
-            Step::Getting(..) | Step::Ready(_) => RichText::new(tl("Updating")).color(p.accent),
+            Step::Getting(..) => RichText::new(tl("Updating")).color(p.accent),
+            Step::Ready(_) => RichText::new(tl("Restart to update")).color(p.accent).font(semibold(12.0)),
             _ => RichText::new(VERSION).color(p.muted),
         };
         if ui.add(egui::Button::new(text).frame(false)).on_hover_text(tl("Updates and what is new")).clicked() {
@@ -227,6 +243,12 @@ impl App {
                 ui.label(if share == Some(1.0) { tl("Installing") } else { tl("Downloading") });
                 progress_bar(ui, share);
             }
+            Step::Ready(_) if !self.updates.restarting => {
+                ui.label(tl("The new version is installed. A test session is running, so Tapline waits for you to restart."));
+                if primary_button(ui, tl("Restart now")).clicked() {
+                    self.restart();
+                }
+            }
             Step::Ready(_) => {
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new().size(15.0).color(p.accent));
@@ -236,7 +258,7 @@ impl App {
             Step::Failed(e, release) => {
                 ui.add(egui::Label::new(RichText::new(e).color(p.error)).wrap());
                 ui.horizontal(|ui| {
-                    if ui.button(tl("Try again")).clicked() {
+                    if ui.add_enabled(!self.about.is_removing(), egui::Button::new(tl("Try again"))).clicked() {
                         match release {
                             Some(r) => self.get_update(r),
                             None => self.check_update(false),
@@ -258,8 +280,8 @@ impl App {
 
     /// What a restart ends, so that nobody loses work by surprise.
     fn before_restart(&mut self, ui: &mut Ui, p: &Palette) {
-        if self.testing.session.as_ref().is_some_and(|s| s.ended.is_none()) {
-            ui.label(RichText::new(tl("A test session is running. Finish it and save the report first.")).color(p.warn));
+        if self.in_session() {
+            ui.label(RichText::new(tl("A test session is running. Tapline will wait with the restart.")).color(p.warn));
         } else if self.total > 0 {
             ui.horizontal(|ui| {
                 muted(ui, tr!("The restart clears {} and turns devices off.", count(self.total, "request")));
